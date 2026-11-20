@@ -1,0 +1,67 @@
+# epimight_left_limit — a register-like cell for sizing EPIMIGHT's left-limit CIF convention.
+#
+# Context: fitACE_epimight#17. EPIMIGHT reports F(t⁻) at every CIF row, so the events at
+# each table's last age are never used. On the testbed and broad-grid cells this costs
+# at most 0.16 SE on h² and 0.07 SE on rg (notes/handoff-epimight-left-limit.md). Those
+# cells cannot show the register case: every stratum is followed to exactly 80, onsets
+# are continuous, and EPIMIGHT ages are floored, so the last age (80) never carries an
+# event.
+#
+# This cell changes only config (step 1 of #17):
+#
+#   gen_censoring — each birth-year stratum (= generation) ends at its own calendar
+#     cut-off, and each edge is fractional. A cut-off at 30.5 makes onsets in
+#     [30, 30.5) floor to 30, the age the still-at-risk are censored at, so the last
+#     follow-up age is an event age and its bin is part-observed, as in a register.
+#     Gen 7 (1967) is followed to 80.5 (near-complete), gen 8 (1968) to 50.5 (trait 1's
+#     median onset), gen 9 (1969) to 30.5 (trait 2 past its median, trait 1 barely
+#     started).
+#   trait2 prevalence 0.01 — a rare trait, so family-history cohorts are small and one
+#     dropped case is a large step.
+#   seed 360000 — distinct from the 350000 every broad-grid cell shares.
+#
+# Not covered (need code, deferred until this cell shows a real cost): within-stratum
+# staggered follow-up, and death as a competing event (status 2).
+
+reg_ll_cut:
+  seed: 360000
+  N: 50000
+  G_sim: 10
+  G_ped: 10
+  G_pheno: 4
+  replicates: 200
+  pedigree:
+    p_mztwin: 0
+    trait1:
+      A: 0.5
+      C: 0.0
+      E: 0.5
+    trait2:
+      A: 0.5
+      C: 0.0
+      E: 0.5
+    rA: 0.5
+    rC: 0.0
+  phenotype:
+    trait1:
+      model: adult
+      params:
+        method: ltm
+        cip_x0: 50
+        cip_k: 0.15
+        prevalence: 0.10
+      beta: 1.0
+      beta_sex: 0.0
+    trait2:
+      model: adult
+      params:
+        method: ltm
+        cip_x0: 20
+        cip_k: 0.15
+        prevalence: 0.01
+      beta: 1.0
+      beta_sex: 0.0
+  censoring:
+    gen_censoring: {6: [0, 80], 7: [0, 80.5], 8: [0, 50.5], 9: [0, 30.5]}
+    death_scale: 164
+    death_rho: 2.73
