@@ -103,11 +103,9 @@ def copy_passthrough_if_possible(
     regular ascertainment. Returns ``False`` when regular ascertainment must
     run to preserve semantics.
 
-    Raises:
-        Whatever ``run_ascertainment`` raises on the same pedigree: the
-        closure step rejects a missing ``mother`` or ``father`` column, a
-        null or non-integer parent link, and ids too sparse for a
-        direct-address map.
+    It raises whatever ``run_ascertainment`` raises on the same pedigree: the
+    closure step rejects a missing ``mother`` or ``father`` column, a null or
+    non-integer parent link, and ids too sparse for a direct-address map.
     """
     rate = float(dropout_rate or 0.0)
     n_sample = int(N_sample or 0)

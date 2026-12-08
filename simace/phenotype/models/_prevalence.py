@@ -145,7 +145,7 @@ def liability_threshold_mask(L: np.ndarray, prevalence) -> np.ndarray:
 
 def case_status_from_liability(
     liability: np.ndarray,
-    prevalence,
+    prevalence: float | dict,
     sex: np.ndarray,
     generation: np.ndarray,
     mode: StandardizeMode,
