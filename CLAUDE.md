@@ -103,4 +103,4 @@ simACE, fitACE, and fitACE_epimight share one lockstep SemVer (`vX.Y.Z`, setupto
 
 ## Agent docs
 
-Skills are authored in `.agents/skills/` (Claude Code, Codex, Pi). Issues: GitHub Issues via `gh`, with canonical triage labels. Domain docs: `GLOSSARY.md` + `docs/adr/`. Details in `docs/agents/`.
+Project skills in `.agents/skills/` (Claude Code, Codex, Pi) are symlinks into the maintainer's home repo; author them there (`docs/agents/harnesses.md`). Issues: GitHub Issues via `gh`, with canonical triage labels. Domain docs: `GLOSSARY.md` + `docs/adr/`. Details in `docs/agents/`.
