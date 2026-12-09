@@ -5,14 +5,14 @@
 [workspace]
 name = "simace"
 channels = ["conda-forge", "bioconda"]
-# One lock for x86-64 Linux, ARM64 Linux, and Apple Silicon macOS; simulation
-# output is the same on all three (ADR 0035).
+# One lock for x86-64 Linux (the reference), ARM64 Linux, and Apple Silicon
+# macOS (ADR 0035).
 platforms = ["linux-64", "linux-aarch64", "osx-arm64"]
 requires-pixi = ">=0.84.1,<0.85"
 
 [dependencies]
 python = "3.15.*"
-# core (numba 0.67 caps numpy <2.6; bump both together)
+# core (numba 0.68 caps numpy <2.6; bump both together)
 numpy = "2.5.*"
 scipy = "1.18.*"
 pandas = "3.1.*"
