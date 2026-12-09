@@ -15,8 +15,7 @@ concurrency:
 
 jobs:
   test:
-    # One job per platform in pixi.toml. The golden simulation digests are the
-    # same on all three (ADR 0035), so a platform that drifts fails here.
+    # The pipeline environment: one job per platform in pixi.toml (ADR 0035).
     name: ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -48,3 +47,42 @@ jobs:
 
       - name: Run the test suite
         run: pixi run test
+
+  library:
+    # The pip path of docs/getting-started/installation.md: no pixi, wheels
+    # from PyPI, on each Python requires-python admits.
+    name: pip, ${{ matrix.runner }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, macos-latest]
+        python: ["3.14", "3.15"]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install simace with pip
+        run: python -m pip install .
+
+      - name: Simulate a small pedigree
+        working-directory: ${{ runner.temp }}
+        run: |
+          python - <<'PY'
+          from simace.cli.manifest import platform_record
+          from simace.simulation.simulate import run_simulation
+
+          pedigree = run_simulation(
+              seed=12345, N=200, G_ped=2, G_sim=3, mating_lambda=0.8, p_mztwin=0.05,
+              A1=0.5, C1=0.2, E1=0.3, A2=0.4, C2=0.1, E2=0.5, rA=0.3, rC=0.2, rE=0.0,
+              mating_model="standard", assort1=0.4, assort2=0.0,
+          ).pedigree
+          assert len(pedigree) == 400, len(pedigree)
+          print(platform_record())
+          PY
