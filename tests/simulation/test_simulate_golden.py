@@ -19,12 +19,14 @@ Coverage by config:
                              the ``parent_ce_gen = max(0, i-1)`` rho_w lookup).
 
 What is pinned (ADR 0035): every integer column and every float32 column, byte
-for byte. One digest per config holds on every supported platform (x86-64 and
-ARM64, Linux and macOS): the draws come from seeded generators, the pairing
-sorts are stable, and the pairing kernels compile without ``fastmath``. The
-float64 ``liability{t}`` columns are left out of the digest because their last
-bits follow the BLAS kernel the CPU selects; each is checked against the sum of
-its stored float32 components instead.
+for byte. At this size one digest per config holds on x86-64 and ARM64, Linux
+and macOS: the draws come from seeded generators, the pairing sorts are stable,
+and the pairing kernels compile without ``fastmath``. That makes the test a
+refactoring guard on any of them; it is not a promise for other sizes (a large
+population can hit a tied dedup query, issue #103). The float64
+``liability{t}`` columns are left out of the digest because their last bits
+follow the BLAS kernel the CPU selects; each is checked against the sum of its
+stored float32 components instead.
 """
 
 import hashlib

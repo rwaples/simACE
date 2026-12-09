@@ -12,6 +12,32 @@ releases shipped after 2026.05.3.
 
 ## Unreleased
 
+### Platforms and reproducibility
+
+- **Single-trait and per-generation assortment give a different pedigree for
+  the same seed than 0.3.0 did.** Tied mating slots (one individual in several
+  slots) now sort in input order, and the pairing kernels no longer compile
+  with `fastmath`, so that x86-64 and ARM64 pair the same way
+  ([ADR 0035](adr/0035-supported-platforms-and-reproducibility.md)).
+  Wright-Fisher mating, standard mating without assortment, and two-trait
+  assortment are unchanged. Extending an existing single-trait scenario with
+  more replicates mixes the two pairings; recompute it with `--force`.
+- **macOS on Apple Silicon and Linux on ARM64 are supported**, for the
+  pipeline and for the library. The locked environment covers `linux-64`,
+  `linux-aarch64` and `osx-arm64`. `--max-memory` and `tools/host_check.py`
+  stay Linux-only.
+- **A seed is deterministic in one environment, and `run.yaml` records that
+  environment** under `platform`: operating system, CPU architecture, Python,
+  the numeric package versions and the BLAS kernel. Across platforms the
+  pedigree is expected to agree and is tested on small cases, but it is not
+  guaranteed; [#103](https://github.com/rwaples/simACE/issues/103) is a known
+  macOS and Linux difference at large N.
+- **Python 3.15 is supported** (`requires-python >=3.14,<3.16`), and the
+  locked environment moves to it with polars 2.2, pyarrow 26, pandas 3.1 and
+  numba 0.68. simace now depends on `threadpoolctl`.
+- On macOS, plots use Arial ahead of Helvetica: the system Helvetica fails to
+  render at 50 dpi and below.
+
 ### pedigree-graph 0.16
 
 - **simACE requires `pedigree-graph>=0.16,<0.17`.** A parent id that two or

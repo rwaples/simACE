@@ -34,7 +34,7 @@ earlier one's Status section says so and points forward.
 | [0032](0032-single-trait-pinning-and-pairing-records.md) | Single-trait assortment is pinned by Metropolis, and each mating iteration's pairing is recorded | proposed 2026-10-22; amends 0031 |
 | [0033](0033-inbreeding-modes.md) | Three inbreeding modes scale the Mendelian residual by parental inbreeding | accepted, implemented 2026-11-04 |
 | [0034](0034-parameter-records.md) | Scenario parameters are parsed once per boundary into typed records | accepted, implemented 2026-11-15 |
-| [0035](0035-one-output-on-every-platform.md) | A seed gives one simulation output on every platform | proposed 2026-12-09; amends 0018 |
+| [0035](0035-supported-platforms-and-reproducibility.md) | Three supported platforms, and what a seed promises across them | proposed 2026-12-09; amends 0018 |
 
 Retired numbers: 0003, 0006, 0007 (report lineage folded into 0008); 0004
 (Claude Code subagent housekeeping, not an architecture decision); 0013 (ty
