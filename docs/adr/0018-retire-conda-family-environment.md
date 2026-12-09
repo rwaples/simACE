@@ -5,6 +5,10 @@
 Accepted. Design interview (grill) 2026-08-21; implementation same day.
 Closes the environment split ADR 0016 left open (amends ADR 0016).
 
+Amended 2026-12-09 by [ADR 0035](0035-one-output-on-every-platform.md): the
+pipeline is no longer Linux-only (decision 1), and `mkl` became a
+platform-conditional dependency, the option rejected below.
+
 Follow-through 2026-08-25: pedsum adopted decision 2's pattern (its own
 committed manifest + lock), so the family now carries **four** pixi manifests,
 not three. No decision changed — see the Consequences note below.

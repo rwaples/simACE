@@ -17,7 +17,7 @@ earlier one's Status section says so and points forward.
 | [0015](0015-polars-primary-dataframe-library.md) | Polars is the primary DataFrame library | accepted; carries the retired 0014 measurements |
 | [0016](0016-pixi-canonical-simace-environment.md) | pixi is simACE's canonical environment | accepted, conda half retired by 0018, Snakemake removed by 0020 |
 | [0017](0017-family-monorepo-epimight-cut.md) | Family monorepo with the epimight cut (13 repos → 5) | accepted, implemented 2026-08-21 |
-| [0018](0018-retire-conda-family-environment.md) | Retire the conda family environment (Linux-only pipeline) | accepted |
+| [0018](0018-retire-conda-family-environment.md) | Retire the conda family environment (Linux-only pipeline) | accepted; Linux-only amended by 0035 |
 | [0019](0019-null-raw-onset-censoring-semantics.md) | Null raw onsets mean never-onset at the censor boundary | accepted |
 | [0020](0020-standalone-simace-cli.md) | A standalone `simace` CLI replaces Snakemake | accepted; output contract and rep stages replaced by 0021 |
 | [0021](0021-two-canonical-replicate-parquets.md) | Two canonical Parquet files per replicate | accepted, implemented 2026-09-29; amends 0008, 0011, 0020 |
@@ -34,6 +34,7 @@ earlier one's Status section says so and points forward.
 | [0032](0032-single-trait-pinning-and-pairing-records.md) | Single-trait assortment is pinned by Metropolis, and each mating iteration's pairing is recorded | proposed 2026-10-22; amends 0031 |
 | [0033](0033-inbreeding-modes.md) | Three inbreeding modes scale the Mendelian residual by parental inbreeding | accepted, implemented 2026-11-04 |
 | [0034](0034-parameter-records.md) | Scenario parameters are parsed once per boundary into typed records | accepted, implemented 2026-11-15 |
+| [0035](0035-one-output-on-every-platform.md) | A seed gives one simulation output on every platform | proposed 2026-12-09; amends 0018 |
 
 Retired numbers: 0003, 0006, 0007 (report lineage folded into 0008); 0004
 (Claude Code subagent housekeeping, not an architecture decision); 0013 (ty

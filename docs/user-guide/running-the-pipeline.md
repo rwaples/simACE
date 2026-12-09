@@ -210,6 +210,13 @@ version and, in a git checkout, the commit (`git describe --tags --always
 differs from what you are running. After a fix that changes results, rerun
 the affected scenarios with `--force`.
 
+`run.yaml` also records the `platform` that computed the replicate: the
+operating system, CPU architecture, Python, the versions of the numeric
+packages, and the BLAS library with the kernel it selected for that CPU. It is
+never compared. A seed gives the same pedigree on every supported platform;
+only the last bits of float64 values follow the BLAS kernel
+([ADR 0035](../adr/0035-one-output-on-every-platform.md)).
+
 To see the state of every replicate, run `simace ls`:
 
 ```bash

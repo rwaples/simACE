@@ -50,6 +50,7 @@ Bugs that have actually occurred. Check these whenever touching the relevant cod
 3. **Generation-dependent C/E variance** can bias `rho_w` (assortative mating correlation).
 4. **`affected = NOT (age_censored OR death_censored)`** must hold through any censoring change.
 5. **Pair key `lo * max_id + hi`** (int64) needs canonical `lo < hi` and overflows beyond ~3B individuals.
+6. **A seed gives one pedigree on every platform** (ADR 0035). A kernel that makes a discrete decision compiles with plain `njit`, and a sort whose keys can tie takes `kind="stable"` (mating slots repeat an individual, so slot liabilities tie). `tests/simulation/test_simulate_golden.py` pins it on x86-64 and ARM64.
 
 ### Expected liability correlations
 

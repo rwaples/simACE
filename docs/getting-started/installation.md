@@ -5,10 +5,11 @@ simACE runs in a locked [pixi](https://pixi.sh) environment (ADR 0016).
 
 ## Prerequisites
 
-- Linux. On Windows, use
-  [WSL2](https://learn.microsoft.com/en-us/windows/wsl/install). macOS has no
-  pipeline environment. To use simace on macOS, see
-  [Use simace as a library](#use-simace-as-a-library).
+- Linux on x86-64 or ARM64, or macOS on Apple Silicon. The locked environment
+  covers all three, and a seed gives the same pedigree on each
+  ([ADR 0035](../adr/0035-one-output-on-every-platform.md)). On Windows, use
+  [WSL2](https://learn.microsoft.com/en-us/windows/wsl/install). On macOS,
+  `simace run --max-memory` is not available: it needs Linux cgroups or procfs.
 - `git` and `curl`.
 
 ## Install pixi
@@ -87,7 +88,8 @@ Normal pixi commands never rewrite `pixi.lock`. To upgrade a dependency:
 ## Use simace as a library
 
 You do not need pixi to import simace from your own Python environment. pip
-resolves every dependency from PyPI. This is also the supported path on macOS.
+resolves every dependency from PyPI. This is the path for an Intel Mac, which
+the locked environment does not cover.
 
 simace needs Python 3.14 or newer. Check with `python --version` first. On
 Python 3.13, pip says simace requires a different Python. On 3.12 and older, it
