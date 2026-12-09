@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import errno
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import numpy as np
 import pytest
 import yaml
 
@@ -996,6 +998,19 @@ def test_ls_groups_reps_by_state_and_reason(config_dir, layout, tmp_path, capsys
 )
 def test_ls_rep_ranges(reps, text) -> None:
     assert rep_ranges(reps) == text
+
+
+def test_run_yaml_records_the_platform_that_computed_the_rep(config_dir, layout) -> None:
+    rep = _rep(config_dir, 1)
+    _finish(layout, rep)
+    record = yaml.safe_load(_manifest(layout, rep).read_text())["platform"]
+    assert (record["system"], record["machine"]) == (platform.system(), platform.machine())
+    assert record["python"] == platform.python_version()
+    assert record["packages"]["numpy"] == np.__version__
+    assert {"pedigree-graph", "numba", "polars"} <= record["packages"].keys()
+    (blas,) = record["blas"]
+    assert blas["internal_api"]
+    assert blas["architecture"]
 
 
 def test_ls_flags_reps_built_by_another_version(config_dir, layout, tmp_path, capsys) -> None:

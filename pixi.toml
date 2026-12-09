@@ -33,6 +33,8 @@ ruff = "0.17.*"
 # linear algebra / threading
 libopenblas = "*"
 tbb = "*"
+# reads the loaded BLAS and its kernel for run.yaml's platform record
+threadpoolctl = "3.*"
 pip = "*"
 
 # MKL is built for x86-64 only; nothing in simace imports it.

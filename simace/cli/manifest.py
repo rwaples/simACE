@@ -12,6 +12,8 @@ unchanged without reading it; one whose mtime moved is compared by content
 digest, because an NFS server re-stamps mtimes when the writing client gives
 up its write delegation (issue #80). Only keys the current code reads are compared. The simace version that built the rep is recorded but never makes
 it stale; ``simace ls`` shows it when it differs from the running version.
+The platform that computed the rep (OS, CPU architecture, numeric package
+versions, BLAS kernel) is recorded the same way and is never compared.
 
 ``plots/plots.yaml`` is written after a scenario's plot and atlas stages
 exit 0. It fingerprints the ``run.yaml`` of every rep the plots were built
@@ -33,6 +35,7 @@ __all__ = [
     "changed_outputs",
     "fingerprints",
     "manifest_params",
+    "platform_record",
     "plots_status",
     "read_manifest",
     "recorded_stages",
@@ -44,11 +47,13 @@ __all__ = [
 ]
 
 import hashlib
+import platform
 import subprocess
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from functools import cache
+from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -208,11 +213,41 @@ def source_ref() -> str | None:
     return done.stdout.strip() or None
 
 
+#: Packages whose versions decide a rep's numbers, recorded in ``run.yaml``'s platform record.
+_NUMERIC_PACKAGES = ("numpy", "scipy", "numba", "polars", "pedigree-graph", "pg-phenotype")
+
+
+@cache
+def platform_record() -> dict[str, Any]:
+    """Return where this process computes: OS, CPU architecture, Python, the numeric packages, and the loaded BLAS.
+
+    Informative only, never compared for staleness. Simulation output is the
+    same on every supported platform except the last bits of float64 values,
+    which follow the BLAS kernel recorded here (ADR 0035). Computed once per
+    process.
+    """
+    from threadpoolctl import threadpool_info
+
+    blas = [
+        {key: library[key] for key in ("internal_api", "version", "architecture") if library.get(key)}
+        for library in threadpool_info()
+        if library.get("user_api") == "blas"
+    ]
+    return {
+        "system": platform.system(),
+        "machine": platform.machine(),
+        "python": platform.python_version(),
+        "packages": {name: version(name) for name in _NUMERIC_PACKAGES},
+        "blas": blas,
+    }
+
+
 def write_manifest(path: Path, manifest: Manifest, outputs: Iterable[Path]) -> None:
     """Publish ``run.yaml`` atomically, recording the fingerprint of every output the rep declares."""
     body = {
         "simace_version": simace.__version__,
         "source": source_ref(),
+        "platform": platform_record(),
         "scenario": manifest.scenario,
         "rep": manifest.rep,
         "seed": manifest.seed,
