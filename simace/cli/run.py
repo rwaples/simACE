@@ -49,7 +49,14 @@ from simace.cli.launch import (
     start_timing,
 )
 from simace.cli.layout import RepArtifact, add_root_args, require_config, resolve_roots
-from simace.cli.manifest import PlotsState, RepState, write_manifest, write_plots_manifest
+from simace.cli.manifest import (
+    PlotsState,
+    RepState,
+    read_manifest,
+    recorded_platforms,
+    write_manifest,
+    write_plots_manifest,
+)
 from simace.cli.stages import (
     PARAMS_YAML_KEYS,
     REP_OUTPUTS,
@@ -154,13 +161,17 @@ def _recompute(
     rep.path(layout, RepArtifact.VALIDATION).unlink(missing_ok=True)
     layout.scenario_verdict(rep.folder, rep.scenario).unlink(missing_ok=True)
     layout.folder_verdict(rep.folder).unlink(missing_ok=True)
+    earlier_platforms: list[dict[str, Any]] = []
     if first == 0:
         for artifact in REP_OUTPUTS:
             rep.path(layout, artifact).unlink(missing_ok=True)
         for retired in RETIRED_OUTPUTS:
             (rep_dir / retired).unlink(missing_ok=True)
     else:
-        rep.path(layout, RepArtifact.RUN_MANIFEST).unlink()
+        manifest_path = rep.path(layout, RepArtifact.RUN_MANIFEST)
+        # The kept stages may have run on another host; its record goes into the new manifest.
+        earlier_platforms = recorded_platforms(read_manifest(manifest_path))
+        manifest_path.unlink()
         for stage in STAGES[first:]:
             for artifact in stage.outputs:
                 rep.path(layout, artifact).unlink(missing_ok=True)
@@ -188,6 +199,7 @@ def _recompute(
         rep.path(layout, RepArtifact.RUN_MANIFEST),
         expected_manifest(rep, STAGES[:until]),
         rep_outputs(rep, layout, STAGES[:until]),
+        earlier_platforms,
     )
     return None
 

@@ -20,6 +20,7 @@ import yaml
 
 import simace
 import simace.cli.launch as launch_mod
+import simace.cli.manifest as manifest_mod
 import simace.cli.run as run_mod
 from simace.cli.cgroups import CgroupRoot, CgroupUnavailable
 from simace.cli.inspect import ls_cli, show_cli
@@ -1008,9 +1009,43 @@ def test_run_yaml_records_the_platform_that_computed_the_rep(config_dir, layout)
     assert record["python"] == platform.python_version()
     assert record["packages"]["numpy"] == np.__version__
     assert {"pedigree-graph", "numba", "polars"} <= record["packages"].keys()
-    (blas,) = record["blas"]
-    assert blas["internal_api"]
-    assert blas["architecture"]
+    # One OpenBLAS in the pixi environment; pip wheels can load none that
+    # threadpoolctl names (Accelerate on macOS) or one each for numpy and scipy.
+    assert all(blas["internal_api"] for blas in record["blas"])
+    assert "earlier_platforms" not in yaml.safe_load(_manifest(layout, rep).read_text())
+
+
+def test_platform_record_survives_a_missing_threadpoolctl_and_a_package_without_metadata(monkeypatch) -> None:
+    def no_metadata(name: str) -> str:
+        if name == "scipy":
+            raise manifest_mod.PackageNotFoundError(name)
+        return "1.2.3"
+
+    monkeypatch.setitem(sys.modules, "threadpoolctl", None)
+    monkeypatch.setattr(manifest_mod, "version", no_metadata)
+    manifest_mod.platform_record.cache_clear()
+    try:
+        record = manifest_mod.platform_record()
+    finally:
+        manifest_mod.platform_record.cache_clear()
+    assert record["blas"] is None
+    assert "scipy" not in record["packages"]
+    assert record["packages"]["numpy"] == "1.2.3"
+
+
+def test_a_resume_keeps_the_platform_record_of_the_run_it_builds_on(config_dir, roots, layout, no_plots) -> None:
+    rep = _rep(config_dir, 1)
+    assert _run(config_dir, roots, "tiny", "--rep", "1", "--until", "simulate") == 0
+    manifest = _manifest(layout, rep)
+    partial = yaml.safe_load(manifest.read_text())
+    elsewhere = {**partial["platform"], "machine": "another-machine"}
+    manifest.write_text(yaml.safe_dump({**partial, "platform": elsewhere}, sort_keys=False))
+
+    assert _run(config_dir, roots, "tiny", "--rep", "1", "--until", "cohort") == 0
+    resumed = yaml.safe_load(manifest.read_text())
+    assert resumed["stages"] == ["simulate", "cohort"]
+    assert resumed["platform"]["machine"] == platform.machine()
+    assert resumed["earlier_platforms"] == [elsewhere]
 
 
 def test_ls_flags_reps_built_by_another_version(config_dir, layout, tmp_path, capsys) -> None:

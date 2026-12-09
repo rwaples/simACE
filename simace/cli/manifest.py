@@ -38,6 +38,7 @@ __all__ = [
     "platform_record",
     "plots_status",
     "read_manifest",
+    "recorded_platforms",
     "recorded_stages",
     "rep_status",
     "source_ref",
@@ -49,11 +50,12 @@ __all__ = [
 import hashlib
 import platform
 import subprocess
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from functools import cache
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -221,33 +223,64 @@ _NUMERIC_PACKAGES = ("numpy", "scipy", "numba", "polars", "pedigree-graph", "pg-
 def platform_record() -> dict[str, Any]:
     """Return where this process computes: OS, CPU architecture, Python, the numeric packages, and the loaded BLAS.
 
-    Informative only, never compared for staleness. Simulation output is the
-    same on every supported platform except the last bits of float64 values,
-    which follow the BLAS kernel recorded here (ADR 0035). Computed once per
+    Informative only, never compared for staleness: a seed is deterministic
+    in one environment, and the last bits of float64 output follow the BLAS
+    kernel recorded here (ADR 0035). Best effort, like :func:`source_ref`: a
+    package without metadata is left out and ``blas`` is None when the loaded
+    libraries cannot be read, because the record is written after every stage
+    has finished and must never cost a rep its manifest. Computed once per
     process.
     """
-    from threadpoolctl import threadpool_info
+    packages = {}
+    for name in _NUMERIC_PACKAGES:
+        with suppress(PackageNotFoundError):
+            packages[name] = version(name)
+    try:
+        from threadpoolctl import threadpool_info
 
-    blas = [
-        {key: library[key] for key in ("internal_api", "version", "architecture") if library.get(key)}
-        for library in threadpool_info()
-        if library.get("user_api") == "blas"
-    ]
+        blas = [
+            {key: library[key] for key in ("internal_api", "version", "architecture") if library.get(key)}
+            for library in threadpool_info()
+            if library.get("user_api") == "blas"
+        ]
+    except Exception:  # whatever a broken or absent threadpoolctl raises
+        blas = None
     return {
         "system": platform.system(),
         "machine": platform.machine(),
         "python": platform.python_version(),
-        "packages": {name: version(name) for name in _NUMERIC_PACKAGES},
+        "packages": packages,
         "blas": blas,
     }
 
 
-def write_manifest(path: Path, manifest: Manifest, outputs: Iterable[Path]) -> None:
-    """Publish ``run.yaml`` atomically, recording the fingerprint of every output the rep declares."""
+def recorded_platforms(recorded: Any) -> list[dict[str, Any]]:
+    """Return every platform record a loaded ``run.yaml`` carries: the earlier ones, then the one that wrote it."""
+    if not isinstance(recorded, dict):
+        return []
+    earlier = recorded.get("earlier_platforms")
+    platforms = [record for record in earlier if isinstance(record, dict)] if isinstance(earlier, list) else []
+    if isinstance(recorded.get("platform"), dict):
+        platforms.append(recorded["platform"])
+    return platforms
+
+
+def write_manifest(
+    path: Path, manifest: Manifest, outputs: Iterable[Path], earlier_platforms: Iterable[Mapping[str, Any]] = ()
+) -> None:
+    """Publish ``run.yaml`` atomically, recording the fingerprint of every output the rep declares.
+
+    ``earlier_platforms`` are the records of the runs a resume builds on. Those
+    that differ from this process's are kept under ``earlier_platforms``, so a
+    rep whose stages ran on two hosts names both.
+    """
+    current = platform_record()
+    earlier = [dict(record) for record in earlier_platforms if record != current]
     body = {
         "simace_version": simace.__version__,
         "source": source_ref(),
-        "platform": platform_record(),
+        "platform": current,
+        **({"earlier_platforms": earlier} if earlier else {}),
         "scenario": manifest.scenario,
         "rep": manifest.rep,
         "seed": manifest.seed,
