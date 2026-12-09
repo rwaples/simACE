@@ -1,8 +1,8 @@
 """Golden characterization of ``run_simulation`` output.
 
-Hashes the full pedigree DataFrame for a fixed seed across the mating-model and
-assortative-mating branches. This is a *characterization* test: it pins the
-exact bytes the current code produces so that behavior-preserving refactors
+Hashes the pedigree for a fixed seed across the mating-model and
+assortative-mating branches. This is a *characterization* test: it pins what
+the current code produces so that behavior-preserving refactors
 (e.g. extracting ``SimulationParams`` / ``AssortmentPlan``) are provably
 non-mutating. A change to any digest means simulation output moved — verify
 that is intended, then regenerate the constant below.
@@ -18,12 +18,13 @@ Coverage by config:
                              per-generation indexing (``assort*_per_gen[i]`` and
                              the ``parent_ce_gen = max(0, i-1)`` rho_w lookup).
 
-Portability note: ``wf`` and ``standard_no_am`` are fully portable — they
-draw exclusively from the seeded ``numpy.random.Generator``. The assortative
-configs additionally route through a numba Metropolis kernel
-(``_metropolis_full`` or ``_metropolis_single``, ``fastmath=True``) and the
-legacy global ``np.random`` stream, so their digests can differ across numba
-versions / CPUs; regenerate them if they drift on a new platform.
+What is pinned (ADR 0035): every integer column and every float32 column, byte
+for byte. One digest per config holds on every supported platform (x86-64 and
+ARM64, Linux and macOS): the draws come from seeded generators, the pairing
+sorts are stable, and the pairing kernels compile without ``fastmath``. The
+float64 ``liability{t}`` columns are left out of the digest because their last
+bits follow the BLAS kernel the CPU selects; each is checked against the sum of
+its stored float32 components instead.
 """
 
 import hashlib
@@ -67,21 +68,42 @@ _CONFIGS = {
 
 # Captured from the current code (see module docstring on regeneration).
 _GOLDEN = {
-    "wf": "c110f24df422ef867cda7a9316ba36df93119ac8a96bb19c06af84242e9fd0a0",
-    "standard_no_am": "694cd183c0068be1dca268a568915188c700043f26fcdec37d4474a31b8ea081",
-    "standard_single_am": "7c690ac217607921717c232478cb351e54954569a84b94601a37a606747c0533",
-    "standard_both_am": "1e874c8af0e95b24835af9ee154a961c6f475302713974a5a2db69529cfb3594",
-    "standard_pergen": "48c3c56d744de4e44b636f5d976b0576103a565cbb1008afef3bb3a60bbe326f",
+    "wf": "2536ceee935d69f0e5349c0482653db6cd0c9469a15e34716b64bdb3e15b0ab1",
+    "standard_no_am": "4e7ac548c3bd276beb6867d55a2095874e9ddf0d41865a139c7ee804a00bcf74",
+    "standard_single_am": "495ced9b16db4bae2138ca5e1f3e28df7b4e77dd79eb7756c41f185567171489",
+    "standard_both_am": "c864b63e87d374d1c2c21b7599d3938453b47c5a9cb6f2e42a3d66b17438ec34",
+    "standard_pergen": "d7fd26e663445916d1815f9973b1fd4116903f7e588aae7f4a3bedf23d56e7a7",
 }
+
+#: The columns whose last bits vary by platform, so are checked by value, not digest.
+_FLOAT64_COLUMNS = {"liability1", "liability2"}
+#: Bound on ``|liability - (A + C + E)|``: the components are stored float32, so
+#: their float64 sum is the liability to a few float32 ulps.
+_LIABILITY_ATOL = 1e-6
 
 
 def _digest(df) -> str:
-    """SHA-256 over each column's name and raw little-endian bytes."""
+    """SHA-256 over the name and raw little-endian bytes of each integer and float32 column."""
     h = hashlib.sha256()
     for col in df.columns:
+        values = np.ascontiguousarray(df[col].to_numpy())
+        if values.dtype == np.float64:
+            continue
         h.update(col.encode())
-        h.update(np.ascontiguousarray(df[col].to_numpy()).tobytes())
+        h.update(values.tobytes())
     return h.hexdigest()
+
+
+def _assert_golden(df, config_name: str) -> None:
+    float64 = {col for col in df.columns if df[col].to_numpy().dtype == np.float64}
+    assert float64 == _FLOAT64_COLUMNS, "a float64 column escapes the digest; pin it here by value"
+    assert _digest(df) == _GOLDEN[config_name], (
+        f"{config_name}: simulation output changed. If intended, regenerate the "
+        f"_GOLDEN digest; otherwise the refactor altered behavior."
+    )
+    for trait in (1, 2):
+        components = sum(df[f"{c}{trait}"].to_numpy().astype(np.float64) for c in "ACE")
+        np.testing.assert_allclose(df[f"liability{trait}"].to_numpy(), components, rtol=0, atol=_LIABILITY_ATOL)
 
 
 _ZERO_C_TRANSMISSION = {f"Ctm_{side}{t}": 0.0 for side in ("maternal", "paternal") for t in (1, 2)}
@@ -90,13 +112,10 @@ _ZERO_C_TRANSMISSION = {f"Ctm_{side}{t}": 0.0 for side in ("maternal", "paternal
 @pytest.mark.parametrize("config_name", ["wf", "standard_no_am", "standard_single_am"])
 def test_zero_c_transmission_reproduces_the_golden_output(config_name):
     df = run_simulation(**_CONFIGS[config_name], **_ZERO_C_TRANSMISSION).pedigree
-    assert _digest(df) == _GOLDEN[config_name]
+    _assert_golden(df, config_name)
 
 
 @pytest.mark.parametrize("config_name", list(_CONFIGS))
 def test_run_simulation_golden(config_name):
     df = run_simulation(**_CONFIGS[config_name]).pedigree
-    assert _digest(df) == _GOLDEN[config_name], (
-        f"{config_name}: simulation output changed. If intended, regenerate the "
-        f"_GOLDEN digest; otherwise the refactor altered behavior."
-    )
+    _assert_golden(df, config_name)

@@ -47,9 +47,9 @@ def _find_duplicate_pairs(matings: np.ndarray) -> np.ndarray:
 
 
 def _fast_rank(arr: np.ndarray) -> np.ndarray:
-    """Rank values into (0, 1) via argsort. Suitable for continuous data (no ties)."""
+    """Rank values into (0, 1) via a stable argsort; tied values rank in input order."""
     M = len(arr)
-    order = np.argsort(arr)
+    order = np.argsort(arr, kind="stable")
     rank = np.empty(M, dtype=np.float64)
     rank[order] = np.arange(1, M + 1, dtype=np.float64)
     return rank / (M + 1)
@@ -165,7 +165,7 @@ def _metropolis_full_python(
     return S1, S2, S12, S21, proposals_done
 
 
-_metropolis_full = njit(cache=True, fastmath=True)(_metropolis_full_python)
+_metropolis_full = njit(cache=True)(_metropolis_full_python)
 
 
 def _has_couple_python(fathers, rows_ptr, rows, female, father):
@@ -221,7 +221,7 @@ def _metropolis_single_python(fz, mz, fathers, female_group, rows_ptr, rows, S, 
     return S, proposals_done
 
 
-_metropolis_single = njit(cache=True, fastmath=True)(_metropolis_single_python)
+_metropolis_single = njit(cache=True)(_metropolis_single_python)
 
 
 def _select_python(pts, idx, axis, lo, hi, k):

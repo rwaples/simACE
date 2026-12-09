@@ -390,8 +390,8 @@ def _pair_single_trait(
     score_f = abs(assort1) * rank1_f + abs(assort2) * rank2_f
     score_m = abs(assort1) * rank1_m + abs(assort2) * rank2_m
 
-    order_f = np.argsort(score_f)
-    order_m = np.argsort(score_m)
+    order_f = np.argsort(score_f, kind="stable")
+    order_m = np.argsort(score_m, kind="stable")
     male_sorted = male_slots[order_m]
 
     r_eff = min(np.sqrt(assort1**2 + assort2**2), 1.0)
@@ -399,8 +399,8 @@ def _pair_single_trait(
     cov = [[1.0, r_eff], [r_eff, 1.0]]
     z = rng.multivariate_normal([0.0, 0.0], cov, size=M)
 
-    rank_f = np.argsort(np.argsort(z[:, 0]))
-    rank_m = np.argsort(np.argsort(z[:, 1]))
+    rank_f = np.argsort(np.argsort(z[:, 0], kind="stable"), kind="stable")
+    rank_m = np.argsort(np.argsort(z[:, 1], kind="stable"), kind="stable")
 
     # Row k's mother is female slot slot_of_row[k]; dedup and the swaps move only fathers.
     slot_of_row = order_f[rank_f]
