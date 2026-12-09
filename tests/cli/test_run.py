@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import os
 import shutil
 import subprocess
@@ -32,6 +33,7 @@ from simace.cli.status import (
     scenario_plots_status,
     status_on_disk,
 )
+from tests.conftest import linux_only
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -654,6 +656,7 @@ def cgroups(request, monkeypatch) -> Iterator[CgroupRoot | None]:
         yield root
 
 
+@linux_only
 def test_launcher_kills_a_stage_over_the_memory_cap(tmp_path, cgroups) -> None:
     hog = [sys.executable, "-c", "import time; b = b'x' * (400 * 2**20); time.sleep(60)"]
     log = tmp_path / "hog.log"
@@ -663,6 +666,7 @@ def test_launcher_kills_a_stage_over_the_memory_cap(tmp_path, cgroups) -> None:
     assert "went over --max-memory (200 MB)" in log.read_text()
 
 
+@linux_only
 def test_launcher_counts_and_kills_a_stage_s_worker_processes(tmp_path, cgroups) -> None:
     pids = tmp_path / "workers.txt"
     worker = "import time; time.sleep(0.5); b = b'x' * (120 * 2**20); time.sleep(60)"
@@ -683,6 +687,21 @@ def test_launcher_counts_and_kills_a_stage_s_worker_processes(tmp_path, cgroups)
         while launch_mod._rss_bytes(pid) and time.monotonic() < deadline:
             time.sleep(0.05)
         assert launch_mod._rss_bytes(pid) == 0
+
+
+def test_rss_bytes_is_zero_for_a_process_that_exits_during_the_read(monkeypatch) -> None:
+    class Vanishing:
+        def __enter__(self) -> Vanishing:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            return None
+
+        def __iter__(self) -> Iterator[str]:
+            raise ProcessLookupError(errno.ESRCH, "No such process")
+
+    monkeypatch.setattr(launch_mod, "open", lambda *args, **kwargs: Vanishing(), raising=False)
+    assert launch_mod._rss_bytes(os.getpid()) == 0
 
 
 def test_launcher_records_the_peak_of_a_stage_s_process_tree_in_a_cgroup(tmp_path, cgroups) -> None:
@@ -706,6 +725,7 @@ def test_launcher_leaves_a_stage_under_the_cap_alone(tmp_path, cgroups) -> None:
     assert (result.exit_code, result.over_memory) == (0, False)
 
 
+@linux_only
 def test_max_memory_fails_the_rep_and_names_the_cap(config_dir, roots, layout, no_plots, capsys) -> None:
     assert _run(config_dir, roots, "tiny", "--rep", "1", "--max-memory", "20M") == 1
     assert "simulate FAILED (exit -9, killed for going over --max-memory)" in capsys.readouterr().out

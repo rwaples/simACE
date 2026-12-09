@@ -107,7 +107,9 @@ class TestFinalizePlot:
         out_hi = tmp_path / "hi.png"
         _fig, ax = plt.subplots()
         ax.plot([0, 1], [0, 1])
-        finalize_plot(out_lo, dpi=50)
+        # 75, not lower: the style's first font is Helvetica, and macOS's system
+        # Helvetica.ttc fails to render below 72 dpi ("failed to load glyph").
+        finalize_plot(out_lo, dpi=75)
         _fig, ax = plt.subplots()
         ax.plot([0, 1], [0, 1])
         finalize_plot(out_hi, dpi=300)

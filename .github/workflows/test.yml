@@ -1,0 +1,50 @@
+name: Tests
+
+on:
+  push:
+    branches: [dev, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # One job per platform in pixi.toml. The golden simulation digests are the
+    # same on all three (ADR 0035), so a platform that drifts fails here.
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-64
+            runner: ubuntu-latest
+          - platform: linux-aarch64
+            runner: ubuntu-24.04-arm
+          - platform: osx-arm64
+            runner: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install the locked pixi environment
+        uses: prefix-dev/setup-pixi@v0.10.2
+        with:
+          pixi-version: v0.84.1
+          locked: true
+
+      - name: Lint and format
+        if: matrix.platform == 'linux-64'
+        run: |
+          pixi run ruff check
+          pixi run ruff format --check
+
+      - name: Run the test suite
+        run: pixi run test

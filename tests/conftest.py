@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -25,6 +26,12 @@ if TYPE_CHECKING:
 
     from simace.plotting.stats_report import ReportView
     from simace.simulation.params import Assortment, CTransmission, Span, VarianceComponents
+
+#: Marks a test of a Linux-only mechanism: procfs, cgroups, ``/sys``, or CPU affinity.
+#: simace itself runs on macOS too (ADR 0035); these mechanisms do not exist there.
+linux_only = pytest.mark.skipif(
+    sys.platform != "linux", reason="exercises a Linux-only mechanism (procfs, cgroups, /sys, or CPU affinity)"
+)
 
 # Hypothesis profiles, selected by ``HYPOTHESIS_PROFILE`` (default ``fast``).
 # Property files carry no ``@settings`` of their own so that

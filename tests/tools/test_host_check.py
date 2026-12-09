@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests.conftest import linux_only
 from tools import host_check
 
 
@@ -24,11 +25,13 @@ QUIET = {
 }
 
 
+@linux_only
 def test_unclamped_clock_has_no_findings(monkeypatch: pytest.MonkeyPatch) -> None:
     sysfs(monkeypatch, QUIET)
     assert host_check.clock_problems() == []
 
 
+@linux_only
 @pytest.mark.parametrize(
     ("key", "value", "expect"),
     [

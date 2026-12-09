@@ -112,7 +112,7 @@ def _rss_bytes(pid: int) -> int:
             for line in fh:
                 if line.startswith("VmRSS:"):
                     return int(line.split()[1]) * 1024
-    except FileNotFoundError:
+    except FileNotFoundError, ProcessLookupError:  # gone before the open, or during the read
         pass
     return 0
 
@@ -131,7 +131,7 @@ def _descendants(pid: int) -> list[int]:
             try:
                 with open(f"/proc/{parent}/task/{tid}/children", encoding="ascii") as fh:
                     children = [int(child) for child in fh.read().split()]
-            except FileNotFoundError:
+            except FileNotFoundError, ProcessLookupError:
                 continue
             found.extend(children)
             pending.extend(children)
