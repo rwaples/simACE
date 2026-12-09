@@ -15,6 +15,8 @@ __all__ = [
     "enable_value_gridlines",
 ]
 
+import sys
+
 import matplotlib as mpl
 
 # ---------------------------------------------------------------------------
@@ -68,13 +70,24 @@ CENSORING_COLORS: dict[str, str] = {
 # ---------------------------------------------------------------------------
 
 
+def _sans_serif() -> list[str]:
+    """The preferred sans-serif faces; matplotlib takes the first one installed.
+
+    Arial leads on macOS: "Helvetica" resolves there to the system
+    ``Helvetica.ttc``, which matplotlib cannot render at 50 dpi and below
+    ("failed to load glyph").
+    """
+    faces = ["Helvetica", "Arial", "Nimbus Sans", "Liberation Sans", "DejaVu Sans"]
+    return faces[1:] if sys.platform == "darwin" else faces
+
+
 def apply_nature_style() -> None:
     """Set matplotlib rcParams for Nature Genetics-inspired figures."""
     mpl.rcParams.update(
         {
             # Fonts
             "font.family": "sans-serif",
-            "font.sans-serif": ["Helvetica", "Arial", "Nimbus Sans", "Liberation Sans", "DejaVu Sans"],
+            "font.sans-serif": _sans_serif(),
             # Math runs must match the body font or a bolded number inside a
             # label switches typeface against its neighbours.
             "mathtext.fontset": "custom",

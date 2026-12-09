@@ -93,7 +93,7 @@ simACE, fitACE, and fitACE_epimight share one lockstep SemVer (`vX.Y.Z`, setupto
 ## Performance
 
 - Profile before optimizing.
-- Before timing anything, run `pixi run python tools/host_check.py` (clock clamps, load, busiest processes); `--wait 600` waits for the load to settle.
+- Before timing anything on Linux, run `pixi run python tools/host_check.py` (clock clamps, load, busiest processes); `--wait 600` waits for the load to settle. It checks nothing on macOS.
 - Never store or compute numeric quantities (counts, sums, ids, liabilities, ages) below int32/float32. Small categorical codes (sex, event type, status flags) may be int8 at the storage boundary (ADR 0015 §3); widen them before arithmetic.
 
 ## Citations

@@ -47,6 +47,18 @@ def test_each_clamp_is_reported(monkeypatch: pytest.MonkeyPatch, key: str, value
     assert expect in finding
 
 
+def test_off_linux_it_checks_nothing_and_says_so(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    def must_not_run() -> list[str]:
+        raise AssertionError("read the clock off Linux")
+
+    monkeypatch.setattr(host_check.sys, "platform", "darwin")
+    monkeypatch.setattr(host_check, "clock_problems", must_not_run)
+    assert host_check.main([]) == 2
+    assert "Linux only" in capsys.readouterr().out
+
+
 def test_load_above_threshold_lists_busiest(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(host_check.os, "getloadavg", lambda: (9.0, 9.0, 9.0))
     monkeypatch.setattr(host_check, "busiest", lambda: ["99.0%     123 R --slave"])
