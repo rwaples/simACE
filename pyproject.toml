@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "simace"
 dynamic = ["version"]
 description = "ACE pedigree simulation with A/C/E variance components"
-requires-python = ">=3.14,<3.15"
+requires-python = ">=3.14,<3.16"
 dependencies = [
     # Minor-capped: pair extraction / RELATIONSHIPS kinship changes upstream can
     # silently bias fit_ace heritability (CLAUDE.md gotcha #4) — bump deliberately.
@@ -16,8 +16,8 @@ dependencies = [
     "pg-phenotype>=0.6,<0.7",
     "numpy>=2.2,<3",
     "scipy>=1.14,<2",
-    "polars>=1.43.2,<2",
-    "pyarrow>=17,<26",
+    "polars>=1.43.2,<3",
+    "pyarrow>=17,<27",
     "pyyaml>=6,<7",
     "numba>=0.60,<1",
 ]
