@@ -29,7 +29,8 @@ pillow = "13.0.*"
 # dev / test
 pytest = "9.2.*"
 pytest-xdist = "3.8.*"
-ruff = "0.17.*"
+# ruff comes from the test extra (PyPI) on every platform: conda-forge's
+# linux-aarch64 build carries no PyPI mapping, so pinning it here too installed it twice.
 # linear algebra / threading
 libopenblas = "*"
 tbb = "*"
