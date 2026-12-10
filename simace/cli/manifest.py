@@ -47,6 +47,7 @@ __all__ = [
     "write_plots_manifest",
 ]
 
+import copy
 import hashlib
 import platform
 import subprocess
@@ -55,7 +56,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from functools import cache
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -219,21 +220,29 @@ def source_ref() -> str | None:
 _NUMERIC_PACKAGES = ("numpy", "scipy", "numba", "polars", "pedigree-graph", "pg-phenotype")
 
 
-@cache
 def platform_record() -> dict[str, Any]:
     """Return where this process computes: OS, CPU architecture, Python, the numeric packages, and the loaded BLAS.
 
     Informative only, never compared for staleness: a seed is deterministic
     in one environment, and the last bits of float64 output follow the BLAS
-    kernel recorded here (ADR 0035). Best effort, like :func:`source_ref`: a
-    package without metadata is left out and ``blas`` is None when the loaded
-    libraries cannot be read, because the record is written after every stage
-    has finished and must never cost a rep its manifest. Computed once per
-    process.
+    kernel recorded here (ADR 0035). It describes the calling process, which
+    for ``run.yaml`` is the ``simace run`` launcher; the stages share its BLAS
+    in the pixi environment but need not with pip wheels (issue #104).
+
+    Best effort, like :func:`source_ref`: a package whose version cannot be
+    read is left out and ``blas`` is None when the loaded libraries cannot be
+    read, because the record is written after every stage has finished and
+    must never cost a rep its manifest. Computed once per process; each call
+    returns its own copy.
     """
+    return copy.deepcopy(_platform_record())
+
+
+@cache
+def _platform_record() -> dict[str, Any]:
     packages = {}
     for name in _NUMERIC_PACKAGES:
-        with suppress(PackageNotFoundError):
+        with suppress(Exception):  # not installed, or metadata with no Version field (KeyError)
             packages[name] = version(name)
     try:
         from threadpoolctl import threadpool_info

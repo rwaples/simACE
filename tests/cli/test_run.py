@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import errno
+import importlib.metadata
 import os
 import platform
 import shutil
@@ -1009,28 +1010,43 @@ def test_run_yaml_records_the_platform_that_computed_the_rep(config_dir, layout)
     assert record["python"] == platform.python_version()
     assert record["packages"]["numpy"] == np.__version__
     assert {"pedigree-graph", "numba", "polars"} <= record["packages"].keys()
-    # One OpenBLAS in the pixi environment; pip wheels can load none that
-    # threadpoolctl names (Accelerate on macOS) or one each for numpy and scipy.
-    assert all(blas["internal_api"] for blas in record["blas"])
+    assert record["blas"] is not None
+    if (Path(sys.prefix) / "conda-meta").is_dir():
+        # The pixi environment loads one conda-forge OpenBLAS, and its kernel is what the
+        # record is for. pip wheels can load none that threadpoolctl names (Accelerate on
+        # macOS) or one each for numpy and scipy, so nothing is asserted about them.
+        assert record["blas"]
+        assert all(blas["internal_api"] and blas["architecture"] for blas in record["blas"])
     assert "earlier_platforms" not in yaml.safe_load(_manifest(layout, rep).read_text())
 
 
 def test_platform_record_survives_a_missing_threadpoolctl_and_a_package_without_metadata(monkeypatch) -> None:
     def no_metadata(name: str) -> str:
         if name == "scipy":
-            raise manifest_mod.PackageNotFoundError(name)
+            raise importlib.metadata.PackageNotFoundError(name)
+        if name == "numba":
+            raise KeyError("Version")  # a dist-info whose METADATA has no Version field
         return "1.2.3"
 
     monkeypatch.setitem(sys.modules, "threadpoolctl", None)
     monkeypatch.setattr(manifest_mod, "version", no_metadata)
-    manifest_mod.platform_record.cache_clear()
+    manifest_mod._platform_record.cache_clear()
     try:
         record = manifest_mod.platform_record()
     finally:
-        manifest_mod.platform_record.cache_clear()
+        manifest_mod._platform_record.cache_clear()
     assert record["blas"] is None
-    assert "scipy" not in record["packages"]
+    assert record["packages"].keys().isdisjoint({"scipy", "numba"})
     assert record["packages"]["numpy"] == "1.2.3"
+
+
+def test_platform_record_returns_a_copy_each_time() -> None:
+    record = manifest_mod.platform_record()
+    record["packages"].clear()
+    record["machine"] = "edited"
+    again = manifest_mod.platform_record()
+    assert again["machine"] == platform.machine()
+    assert again["packages"]["numpy"] == np.__version__
 
 
 def test_a_resume_keeps_the_platform_record_of_the_run_it_builds_on(config_dir, roots, layout, no_plots) -> None:
