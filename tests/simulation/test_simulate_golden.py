@@ -25,8 +25,8 @@ and the pairing kernels compile without ``fastmath``. That makes the test a
 refactoring guard on any of them; it is not a promise for other sizes (a large
 population can hit a tied dedup query, issue #103). The float64
 ``liability{t}`` columns are left out of the digest because their last bits
-follow the BLAS kernel the CPU selects; each is checked against the sum of its
-stored float32 components instead.
+follow the BLAS kernel the CPU selects. Each is checked against the sum of its
+stored float32 components, and its sum and sum of squares are pinned to 1e-9.
 """
 
 import hashlib
@@ -82,6 +82,18 @@ _FLOAT64_COLUMNS = {"liability1", "liability2"}
 #: Bound on ``|liability - (A + C + E)|``: the components are stored float32, so
 #: their float64 sum is the liability to a few float32 ulps.
 _LIABILITY_ATOL = 1e-6
+#: ``(sum, sum of squares)`` of ``liability1`` and of ``liability2`` per config,
+#: pinned to ``_MOMENT_ATOL``. A BLAS kernel moves a moment by about 1e-13; summing
+#: the components in float32 would move it by about 1e-6, which the bound above
+#: alone lets through.
+_LIABILITY_MOMENTS = {
+    "wf": ((11.706006066578304, 364.8899223652699), (-62.96530503852552, 421.5227074757353)),
+    "standard_no_am": ((-2.079512012262608, 381.15308042045274), (3.5688576636753524, 401.8477648687562)),
+    "standard_single_am": ((-18.90982990720569, 426.03786755197984), (12.635799559807772, 364.9416854144426)),
+    "standard_both_am": ((-45.323538192443905, 399.6987932402044), (-36.17896883603139, 374.1565088068964)),
+    "standard_pergen": ((-32.32372151830066, 557.148933852334), (-32.13432988353675, 378.08354920258364)),
+}
+_MOMENT_ATOL = 1e-9
 
 
 def _digest(df) -> str:
@@ -104,8 +116,11 @@ def _assert_golden(df, config_name: str) -> None:
         f"_GOLDEN digest; otherwise the refactor altered behavior."
     )
     for trait in (1, 2):
+        liability = df[f"liability{trait}"].to_numpy()
         components = sum(df[f"{c}{trait}"].to_numpy().astype(np.float64) for c in "ACE")
-        np.testing.assert_allclose(df[f"liability{trait}"].to_numpy(), components, rtol=0, atol=_LIABILITY_ATOL)
+        np.testing.assert_allclose(liability, components, rtol=0, atol=_LIABILITY_ATOL)
+        moments = (float(liability.sum()), float(np.square(liability).sum()))
+        np.testing.assert_allclose(moments, _LIABILITY_MOMENTS[config_name][trait - 1], rtol=0, atol=_MOMENT_ATOL)
 
 
 _ZERO_C_TRANSMISSION = {f"Ctm_{side}{t}": 0.0 for side in ("maternal", "paternal") for t in (1, 2)}
