@@ -55,7 +55,7 @@ def test_off_linux_it_checks_nothing_and_says_so(
 
     monkeypatch.setattr(host_check.sys, "platform", "darwin")
     monkeypatch.setattr(host_check, "clock_problems", must_not_run)
-    assert host_check.main([]) == 2
+    assert host_check.main([]) == 3
     assert "Linux only" in capsys.readouterr().out
 
 

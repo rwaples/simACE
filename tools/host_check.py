@@ -13,7 +13,7 @@ one call:
   processes that are not this one.
 
 Prints one line per finding and exits 1 if any check fails, 0 if the host is
-quiet, 2 off Linux, where it checks nothing. ``--wait SECONDS`` polls until the load settles (clock clamps fail at
+quiet, 3 off Linux, where it checks nothing (2 is argparse's usage error). ``--wait SECONDS`` polls until the load settles (clock clamps fail at
 once). Fixes for each clamp are in the memory note on checking the CPU clock.
 
     pixi run python tools/host_check.py
@@ -105,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if sys.platform != "linux":
         print("host_check: Linux only (it reads /sys and sets CPU affinity); nothing checked")
-        return 2
+        return 3
 
     clock = clock_problems()
     deadline = time.monotonic() + args.wait
