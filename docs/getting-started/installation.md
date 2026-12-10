@@ -90,9 +90,8 @@ Normal pixi commands never rewrite `pixi.lock`. To upgrade a dependency:
 ## Use simace as a library
 
 You do not need pixi to import simace from your own Python environment. pip
-resolves every dependency from PyPI. CI installs it this way on Linux and
-macOS. It is also the path for an Intel Mac, which the locked environment does
-not cover.
+resolves every dependency from PyPI. CI installs it this way on Linux and on
+Apple Silicon macOS.
 
 simace needs Python 3.14 or newer. Check with `python --version` first. On
 Python 3.13, pip says simace requires a different Python. On 3.12 and older, it

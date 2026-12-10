@@ -216,7 +216,8 @@ packages, and the BLAS library with the kernel it selected for that CPU. It is
 never compared. A seed is deterministic in one environment. Across platforms
 the pedigree is expected to agree but is not guaranteed to, and the last bits
 of float64 values follow the BLAS kernel. A replicate resumed on another host
-keeps the earlier record under `earlier_platforms`
+keeps the earlier record under `earlier_platforms`. The record describes the
+`simace run` process, whose BLAS the stages share in the pixi environment
 ([ADR 0035](../adr/0035-supported-platforms-and-reproducibility.md)).
 
 To see the state of every replicate, run `simace ls`:

@@ -65,16 +65,20 @@ numerical precision and so on". This ADR takes the same position.
    BLAS library with the kernel it selected. A resume on another host keeps
    the earlier record under `earlier_platforms`. Informative only: it never
    makes a replicate stale, and it is best effort, so it can never cost a
-   finished replicate its manifest.
+   finished replicate its manifest. It describes the `simace run` launcher;
+   recording each stage's own platform is
+   [#104](https://github.com/rwaples/simACE/issues/104).
 4. **Avoidable divergence is removed where it is found.** A kernel that makes
    a discrete decision compiles without `fastmath`, and a sort that can see
    tied keys is stable. In mating that is the two Metropolis kernels,
    `_fast_rank`, the slot-score orders, and the copula ranks.
 5. **The golden test is a refactoring guard, not the cross-platform
    contract.** It pins the integer and float32 columns with one digest per
-   config, which holds on all three platforms at its size (N = 200), and
-   checks each `liability{t}` against the sum of its stored float32
-   components to 1e-6. Correctness across platforms rests on the suite
+   config, which holds on all three platforms at its size (N = 200). Each
+   `liability{t}` is checked against the sum of its stored float32
+   components to 1e-6, and its sum and sum of squares are pinned to 1e-9,
+   between the 1e-13 a BLAS kernel moves them and the 1e-6 a float32
+   round-trip would. Correctness across platforms rests on the suite
    running on each platform and on the calibrated tests of `simace validate`.
 6. **CI runs the suite on the three platforms, and the pip path on Linux and
    macOS** (`.github/workflows/test.yml`).
@@ -127,12 +131,15 @@ numerical precision and so on". This ADR takes the same position.
   all of x86-64 within the run-to-run spread.
 - **macOS runs the pipeline without `--max-memory`**, which already refuses
   to start off Linux, and without the per-stage tree memory peak.
-  `tools/host_check.py` says it is Linux-only and exits 2.
+  `tools/host_check.py` says it is Linux-only and exits 3.
 - **Plots on macOS use Arial ahead of Helvetica.** macOS resolves Helvetica
   to the system `Helvetica.ttc`, which matplotlib fails to render at 50 dpi
   and below.
-- **The family manifests are unchanged.** fitACE, pedigree-graph, pedsum, and
-  pg-phenotype still lock `linux-64` only.
+- **fitACE's lock is regenerated; its pins do not move.** fitACE installs
+  simace by path and its lock records simace's dependency list, which gained
+  `threadpoolctl` and wider Python, polars and pyarrow ranges.
+  `external/simACE-validate` installs simace the same way and needs the same
+  after the merge. Every family manifest still locks `linux-64` only.
 - **The launcher tolerates a process that exits during a procfs read.** The
   read raises `ProcessLookupError`, not `FileNotFoundError`; the `/proc`
   poller hit it once in six runs on GenomeDK.
