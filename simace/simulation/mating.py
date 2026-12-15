@@ -491,6 +491,40 @@ def _slot_errors(
     return {name: float(np.mean(z[0, i] * z[1, j]) - r) for name, (i, j, r) in targets.items()}
 
 
+#: Neighbours a dedup query asks for first; doubled for a query whose ties fill them all.
+_DEDUP_NEIGHBOURS = 8
+
+
+def _nearest_lowest_row(tree: Any, points: np.ndarray, queries: np.ndarray) -> np.ndarray:
+    """Return, per row of ``queries``, the lowest row of ``points`` among those nearest to it.
+
+    ``tree`` is a k-d tree over ``points`` (shape ``(n, 2)``). A woman's
+    mating slots share one liability point, so several rows can be nearest at
+    the same distance, and the order a k-d tree returns tied rows in follows
+    its leaf layout, which differs between scipy builds (issue #103). The
+    lowest tied row does not. The tree only proposes candidates: distances
+    are recomputed here, one product and one sum per element, so a tie is
+    the same tie on every platform. A query whose candidates all tie is
+    asked again for twice as many, until some candidate is farther or every
+    point has been seen.
+    """
+    n = len(points)
+    nearest = np.empty(len(queries), dtype=np.int64)
+    todo = np.arange(len(queries))
+    k = min(_DEDUP_NEIGHBOURS, n)
+    while True:
+        rows = tree.query(queries[todo], k=k)[1].reshape(len(todo), k)
+        dx = points[rows, 0] - queries[todo, None, 0]
+        dy = points[rows, 1] - queries[todo, None, 1]
+        d2 = dx * dx + dy * dy
+        tied = d2 == d2.min(axis=1, keepdims=True)
+        nearest[todo] = np.where(tied, rows, n).min(axis=1)
+        todo = todo[tied.all(axis=1)]
+        if k == n or len(todo) == 0:
+            return nearest
+        k = min(2 * k, n)
+
+
 def _dedup_matings(matings: np.ndarray, liab1_f: np.ndarray, liab2_f: np.ndarray, cKDTree: Any) -> tuple[int, int]:
     """Swap the father of each duplicate couple with a nearby female's (in place), for at most 5 passes.
 
@@ -500,7 +534,8 @@ def _dedup_matings(matings: np.ndarray, liab1_f: np.ndarray, liab2_f: np.ndarray
     ``liab1_f`` / ``liab2_f`` are the female slots' liabilities in slot order.
     The single-trait copula reorders the rows, so there the partner is not a
     near female. Aligning them is worse: a duplicate's nearest row is then
-    often the same woman's other slot, and the swap changes nothing.
+    often the same woman's other slot, and the swap changes nothing. Among
+    rows tied as nearest the partner is the lowest row (issue #103).
     """
     # Deduplicate: swap with female-proximity partner to preserve correlations
     t_dedup = time.perf_counter()
@@ -521,7 +556,7 @@ def _dedup_matings(matings: np.ndarray, liab1_f: np.ndarray, liab2_f: np.ndarray
         nondup_liabs = np.column_stack([liab1_f[non_dup_idxs], liab2_f[non_dup_idxs]])
         tree = cKDTree(nondup_liabs)
         dup_liabs = np.column_stack([liab1_f[dup_idxs], liab2_f[dup_idxs]])
-        _, nn_idx = tree.query(dup_liabs, k=1)
+        nn_idx = _nearest_lowest_row(tree, nondup_liabs, dup_liabs)
 
         for i, d in enumerate(dup_idxs):
             swap_with = non_dup_idxs[nn_idx[i]]

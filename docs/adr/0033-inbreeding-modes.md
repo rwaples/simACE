@@ -74,7 +74,8 @@ release that ships the modes.
 
 ## Consequences
 
-- One seed reproduces the same pedigree on any host and thread count for a given config and simACE version.
+- One seed reproduces the same pedigree on any thread count for a given config, simACE version and environment
+  (ADR 0035 says what holds across hosts).
   Changing the cost-model constants in code can change an engine choice, so `run.yaml` records the engine.
 - Under assortative mating, runs that differ only in mode (or depth) are not paired: their pedigrees diverge within
   2–3 generations of the first F difference. Comparisons across modes must be distributional.

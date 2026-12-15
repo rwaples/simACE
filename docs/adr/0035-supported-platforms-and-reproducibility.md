@@ -37,11 +37,13 @@ on `dev` at `53c3dc4`, one lock and one seed, on 2026-12-09:
        repeats an individual, so slot liabilities tie exactly, and the default
        sort orders ties as its implementation happens to, which differs
        between the x86 and ARM builds.
-- **One difference remains.** At N = 50,000 single-trait assortment gives a
-  different pedigree on macOS than on Linux: dedup picks a swap partner with
-  a k-d tree query, and which of several equally near rows it returns
-  differs between the two builds
-  ([#103](https://github.com/rwaples/simACE/issues/103)).
+- **On macOS, single-trait assortment at N = 50,000 produced a different
+  pedigree than on Linux.** Dedup picks a swap partner with a k-d tree query.
+  A woman's mating slots share one liability point, so several rows can be
+  equally near, and which of them scipy returns differs between its macOS
+  and Linux builds
+  ([#103](https://github.com/rwaples/simACE/issues/103)). Dedup now takes
+  the lowest of the tied rows.
 
 tskit and msprime, which face the same question, promise a deterministic
 result for a seed without stating a scope across platforms, record the
@@ -58,7 +60,7 @@ numerical precision and so on". This ADR takes the same position.
 2. **A seed is deterministic in one environment.** The same lock, platform
    and BLAS kernel give the same output. Across platforms the integer and
    float32 columns of simulation output are expected to agree, and do in
-   every case tested except #103, but that is not guaranteed. A float64
+   every case tested, but that is not guaranteed. A float64
    column agrees to rounding only: its last bits follow the BLAS kernel.
 3. **`run.yaml` records the environment** under `platform`: operating system,
    CPU architecture, Python, the versions of the numeric packages, and the
@@ -69,12 +71,15 @@ numerical precision and so on". This ADR takes the same position.
    recording each stage's own platform is
    [#104](https://github.com/rwaples/simACE/issues/104).
 4. **Avoidable divergence is removed where it is found.** A kernel that makes
-   a discrete decision compiles without `fastmath`, and a sort that can see
-   tied keys is stable. In mating that is the two Metropolis kernels,
-   `_fast_rank`, the slot-score orders, and the copula ranks.
+   a discrete decision compiles without `fastmath`, a sort that can see
+   tied keys is stable, and a library call that picks among ties gets a
+   tie-break of ours. In mating that is the two Metropolis kernels,
+   `_fast_rank`, the slot-score orders, the copula ranks, and dedup's
+   nearest-row query (`_nearest_lowest_row`).
 5. **The golden test is a refactoring guard, not the cross-platform
    contract.** It pins the integer and float32 columns with one digest per
-   config, which holds on all three platforms at its size (N = 200). Each
+   config, which holds on all three platforms: five configs at N = 200, where
+   no dedup query ties, and one at N = 1000 where 8 of 10 do. Each
    `liability{t}` is checked against the sum of its stored float32
    components to 1e-6, and its sum and sum of squares are pinned to 1e-9,
    between the 1e-13 a BLAS kernel moves them and the 1e-6 a float32
@@ -89,9 +94,9 @@ numerical precision and so on". This ADR takes the same position.
 ## Considered Options
 
 - **Promise one output on every platform.** Rejected: it was this ADR's
-  first draft, and #103 showed it false within a day. Tie order inside
-  compiled libraries and the last bits of BLAS products are not ours to fix
-  for good.
+  first draft, and #103 showed it false within a day. That case is fixed,
+  but tie order inside compiled libraries and the last bits of BLAS products
+  are not ours to fix for good.
 - **Pin the OpenBLAS kernel** (`OPENBLAS_CORETYPE`). Rejected: it crashes on
   AVX-512 hosts, has no ARM equivalent, and ties every user to one CPU
   generation's code path.
@@ -114,18 +119,22 @@ numerical precision and so on". This ADR takes the same position.
   assortment configs now give a different pedigree than before this ADR. The
   Wright-Fisher, no-assortment, and two-trait configs give the same integer
   and float32 columns as before. A result computed earlier with single-trait
-  assortment is not reproduced by its seed.
-- **What was checked.** The five golden digests agree on macOS ARM64, Linux
-  ARM64, x86-64 under Rosetta (Nehalem kernel), and x86-64 on GenomeDK (Zen
-  kernel). At N = 50,000 the five configs agree between Linux x86-64 and
-  Linux ARM64; macOS differs from both in the single-trait config (#103). The
+  assortment is not reproduced by its seed. The dedup tie-break changes a
+  pedigree only where a dedup query tied, which none of the five N = 200
+  configs does; their digests did not move with it.
+- **What was checked.** The six golden digests agree on macOS ARM64, Linux
+  ARM64, and x86-64 under Rosetta (Nehalem kernel); the five N = 200 ones
+  also on GenomeDK (Zen kernel), before the dedup tie-break. Scaled to
+  N = 50,000, the six configs agree on the same three hosts. The
   three scenarios of `config/test.yaml`, run through analyze on Linux x86-64
   and ARM64, agree in all 260 parquet columns except `liability{t}` in one
   scenario, by at most 1.1e-15.
-- **What no test covers.** Only simulation output at N = 200 is pinned. The
-  later stages matched in the check above, but nothing fails if one drifts,
-  and the YAML reports were not compared. #103 lists the other places where a
-  tie or a reduction order could decide an outcome.
+- **What no test covers.** Only simulation output is pinned, at N = 200 and
+  in one config at N = 1000. The later stages matched in the check above,
+  but nothing fails if one drifts, and the YAML reports were not compared.
+  #103 lists the other places that were checked for a tie or a reduction
+  order deciding an outcome; the one left open by design is decision 2's
+  float64 values, which feed ranks and the Metropolis tests.
 - **Cost.** `run_simulation` at N = 50,000, best of five: single-trait
   assortment 8% slower on ARM64 (0.092 s to 0.099 s); the other configs and
   all of x86-64 within the run-to-run spread.

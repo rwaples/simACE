@@ -7,13 +7,16 @@ import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
 from scipy import stats
+from scipy.spatial import cKDTree
 
 import simace.simulation.mating as mating_mod
 import simace.simulation.simulate as simulate_mod
 from simace.simulation.mating import (
     _assortative_pair_partners,
+    _dedup_matings,
     _mating_standard,
     _mating_wf,
+    _nearest_lowest_row,
     balance_mating_slots,
     draw_mating_counts,
     pair_partners,
@@ -167,6 +170,71 @@ class TestFindDuplicatePairs:
         mask = _find_duplicate_pairs(np.empty((0, 2), dtype=int))
         assert mask.shape == (0,)
         assert mask.dtype == bool
+
+
+class _HighestTiedRowFirst:
+    """A brute-force stand-in for ``cKDTree`` that returns tied rows highest first.
+
+    scipy leaves the order of tied neighbours to the tree's leaf layout, which
+    differs between its builds (issue #103). This is the order least like the
+    lowest-row rule, so code that follows the tree's order fails against it
+    on every platform.
+    """
+
+    def __init__(self, points):
+        self.points = np.asarray(points, dtype=np.float64)
+
+    def query(self, queries, k=1):
+        d2 = ((np.asarray(queries)[:, None, :] - self.points[None, :, :]) ** 2).sum(axis=2)
+        descending_row = np.broadcast_to(-np.arange(len(self.points)), d2.shape)
+        rows = np.lexsort((descending_row, d2), axis=1)[:, :k]
+        distances = np.sqrt(np.take_along_axis(d2, rows, axis=1))
+        # Like scipy, one neighbour comes back without the neighbour axis.
+        return (distances[:, 0], rows[:, 0]) if k == 1 else (distances, rows)
+
+
+def _tied_points(rng, n):
+    """``n`` points on a 4 x 4 integer grid: repeated points, and distinct points at equal distances."""
+    return rng.integers(0, 4, size=(n, 2)).astype(np.float64)
+
+
+class TestDedupTies:
+    """The dedup partner among tied nearest rows is the lowest row, whatever order the tree returns (issue #103)."""
+
+    # 1 point, fewer than the first query's 8 neighbours, more than 8 copies of one point, and ties past 16.
+    @pytest.mark.parametrize("n", [1, 3, 40, 400])
+    @pytest.mark.parametrize("tree_class", [cKDTree, _HighestTiedRowFirst])
+    def test_nearest_lowest_row_is_the_first_minimum(self, n, tree_class):
+        rng = np.random.default_rng(n)
+        points = _tied_points(rng, n)
+        # On the grid, and on its half steps, where up to four grid points are equally near.
+        queries = rng.integers(0, 8, size=(50, 2)) / 2
+        d2 = ((queries[:, None, :] - points[None, :, :]) ** 2).sum(axis=2)
+        assert (d2 == d2.min(axis=1, keepdims=True)).sum(axis=1).max() > min(n, 8) - 1, (
+            "no query ties past the first ask"
+        )
+
+        nearest = _nearest_lowest_row(tree_class(points), points, queries)
+
+        np.testing.assert_array_equal(nearest, d2.argmin(axis=1))
+
+    def test_dedup_gives_one_pairing_for_any_tie_order(self):
+        rng = np.random.default_rng(103)
+        # Six women with four slots each, so a woman's slots share a liability point; 24 matings over 36 couples.
+        liab1_f = np.repeat(rng.standard_normal(6), 4)
+        liab2_f = np.repeat(rng.standard_normal(6), 4)
+        matings = np.column_stack([rng.integers(0, 6, 24), rng.integers(6, 12, 24)])
+        assert _find_duplicate_pairs(matings).any()
+
+        results = []
+        for tree_class in (cKDTree, _HighestTiedRowFirst):
+            swapped = matings.copy()
+            counts = _dedup_matings(swapped, liab1_f, liab2_f, tree_class)
+            results.append((swapped, counts))
+
+        assert results[0][1] == results[1][1]
+        np.testing.assert_array_equal(results[0][0], results[1][0])
+        assert not np.array_equal(results[0][0], matings), "dedup swapped nothing, so the test compares nothing"
 
 
 class TestMetropolisHelpers:

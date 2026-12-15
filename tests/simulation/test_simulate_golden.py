@@ -17,13 +17,20 @@ Coverage by config:
   * ``standard_pergen``    — per-generation assort1 and E1 dicts, locking the
                              per-generation indexing (``assort*_per_gen[i]`` and
                              the ``parent_ce_gen = max(0, i-1)`` rho_w lookup).
+  * ``standard_single_am_tied`` — single-trait assortment at N = 1000 and
+                             ``mating_lambda`` 2.5, where dedup queries have
+                             several nearest rows (8 of its 10 do). The
+                             partner is the lowest tied row (issue #103);
+                             the k-d tree's own tie order gave macOS and
+                             Linux different pedigrees here. None of the
+                             N = 200 configs has a tied query.
 
 What is pinned (ADR 0035): every integer column and every float32 column, byte
-for byte. At this size one digest per config holds on x86-64 and ARM64, Linux
-and macOS: the draws come from seeded generators, the pairing sorts are stable,
-and the pairing kernels compile without ``fastmath``. That makes the test a
-refactoring guard on any of them; it is not a promise for other sizes (a large
-population can hit a tied dedup query, issue #103). The float64
+for byte. One digest per config holds on x86-64 and ARM64, Linux and macOS:
+the draws come from seeded generators, the pairing sorts are stable, the
+pairing kernels compile without ``fastmath``, and dedup breaks its own ties.
+That makes the test a refactoring guard on any of them; it is not a promise
+for other sizes or configs. The float64
 ``liability{t}`` columns are left out of the digest because their last bits
 follow the BLAS kernel the CPU selects. Each is checked against the sum of its
 stored float32 components, and its sum and sum of squares are pinned to 1e-9.
@@ -66,6 +73,14 @@ _CONFIGS = {
         "assort2": 0.0,
         "E1": {0: 0.3, 1: 0.6, 2: 0.9},
     },
+    "standard_single_am_tied": {
+        **_BASE,
+        "N": 1000,
+        "mating_lambda": 2.5,
+        "mating_model": "standard",
+        "assort1": 0.4,
+        "assort2": 0.0,
+    },
 }
 
 # Captured from the current code (see module docstring on regeneration).
@@ -75,6 +90,7 @@ _GOLDEN = {
     "standard_single_am": "495ced9b16db4bae2138ca5e1f3e28df7b4e77dd79eb7756c41f185567171489",
     "standard_both_am": "c864b63e87d374d1c2c21b7599d3938453b47c5a9cb6f2e42a3d66b17438ec34",
     "standard_pergen": "d7fd26e663445916d1815f9973b1fd4116903f7e588aae7f4a3bedf23d56e7a7",
+    "standard_single_am_tied": "61cfd89a8215b113dc631470717d13521f297844216e8d24bc0b3e68040be063",
 }
 
 #: The columns whose last bits vary by platform, so are checked by value, not digest.
@@ -92,6 +108,7 @@ _LIABILITY_MOMENTS = {
     "standard_single_am": ((-18.90982990720569, 426.03786755197984), (12.635799559807772, 364.9416854144426)),
     "standard_both_am": ((-45.323538192443905, 399.6987932402044), (-36.17896883603139, 374.1565088068964)),
     "standard_pergen": ((-32.32372151830066, 557.148933852334), (-32.13432988353675, 378.08354920258364)),
+    "standard_single_am_tied": ((-17.42474395486336, 2199.15445896992), (60.78007501162868, 1903.2149829981527)),
 }
 _MOMENT_ATOL = 1e-9
 

@@ -30,8 +30,14 @@ releases shipped after 2026.05.3.
   environment** under `platform`: operating system, CPU architecture, Python,
   the numeric package versions and the BLAS kernel. Across platforms the
   pedigree is expected to agree and is tested on small cases, but it is not
-  guaranteed; [#103](https://github.com/rwaples/simACE/issues/103) is a known
-  macOS and Linux difference at large N.
+  guaranteed.
+- **Dedup picks one swap partner on every platform**
+  ([#103](https://github.com/rwaples/simACE/issues/103)). When several rows
+  are equally near a duplicate couple, the partner is the lowest row; before,
+  it followed scipy's k-d tree, whose order differs between the macOS and
+  Linux builds. A single-trait assortment run in which a dedup query tied
+  (more likely at large N or high `mating_lambda`) gives a different pedigree
+  for its seed than before.
 - **Python 3.15 is supported** (`requires-python >=3.14,<3.16`), and the
   locked environment moves to it with polars 2.2, pyarrow 26, pandas 3.1 and
   numba 0.68. simace now depends on `threadpoolctl`.

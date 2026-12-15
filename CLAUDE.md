@@ -50,7 +50,7 @@ Bugs that have actually occurred. Check these whenever touching the relevant cod
 3. **Generation-dependent C/E variance** can bias `rho_w` (assortative mating correlation).
 4. **`affected = NOT (age_censored OR death_censored)`** must hold through any censoring change.
 5. **Pair key `lo * max_id + hi`** (int64) needs canonical `lo < hi` and overflows beyond ~3B individuals.
-6. **Pairing must not depend on the platform** (ADR 0035). A kernel that makes a discrete decision compiles with plain `njit`, a sort whose keys can tie takes `kind="stable"` (mating slots repeat an individual, so slot liabilities tie), and a library call that picks among ties needs its own tie-break (#103 lists the open cases).
+6. **Pairing must not depend on the platform** (ADR 0035). A kernel that makes a discrete decision compiles with plain `njit`, a sort whose keys can tie takes `kind="stable"` (mating slots repeat an individual, so slot liabilities tie), and a library call that picks among ties needs its own tie-break (`_nearest_lowest_row` for dedup's k-d tree query, #103).
 
 ### Expected liability correlations
 
