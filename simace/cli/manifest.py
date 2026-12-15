@@ -309,24 +309,26 @@ def _platform_count(recorded: Any) -> int:
 
     Two records are one platform when they differ only in which BLAS
     libraries the stage had loaded: with pip wheels a stage that imports
-    scipy lists a second OpenBLAS. The kernel a library selected does count.
+    scipy lists a second OpenBLAS, which can name the CPU's kernel
+    differently from numpy's. So a record whose kernels are among another's
+    is the same platform. A kernel the other does not list is a second one.
     """
-    platforms = []
-    for record in recorded_stage_platforms(recorded).values():
-        if record is None:
-            continue
-        blas = record.get("blas")
-        kernels = (
-            sorted(
-                {(str(lib.get("internal_api")), str(lib.get("architecture"))) for lib in blas if isinstance(lib, dict)}
-            )
-            if isinstance(blas, list)
-            else None
-        )
-        platform_ = {**record, "blas": kernels}
-        if platform_ not in platforms:
-            platforms.append(platform_)
+    records = [record for record in recorded_stage_platforms(recorded).values() if record is not None]
+    keyed = [({key: value for key, value in record.items() if key != "blas"}, _kernels(record)) for record in records]
+    platforms: list[tuple[dict[str, Any], set[tuple[str, str]]]] = []
+    # Most kernels first, so each later record is compared with the fullest list of its platform.
+    for rest, kernels in sorted(keyed, key=lambda item: -len(item[1])):
+        if not any(rest == other and kernels <= known for other, known in platforms):
+            platforms.append((rest, kernels))
     return len(platforms)
+
+
+def _kernels(record: Mapping[str, Any]) -> set[tuple[str, str]]:
+    """The ``(library, kernel)`` pairs of a platform record's BLAS list; empty when it has none."""
+    blas = record.get("blas")
+    if not isinstance(blas, list):
+        return set()
+    return {(str(lib.get("internal_api")), str(lib.get("architecture"))) for lib in blas if isinstance(lib, dict)}
 
 
 def _grouped_platforms(

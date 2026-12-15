@@ -1127,12 +1127,13 @@ def test_a_resume_lists_a_kept_stage_with_no_record_as_not_recorded(config_dir, 
 def test_ls_flags_a_rep_whose_stages_ran_on_two_platforms(config_dir, layout, tmp_path, capsys) -> None:
     first, *later = (stage.name for stage in STAGES)
     numpy_blas = {"internal_api": "openblas", "version": "0.3.30", "architecture": "Haswell"}
-    scipy_blas = {"internal_api": "openblas", "version": "0.3.27", "architecture": "Haswell"}
+    scipy_blas = {"internal_api": "openblas", "version": "0.3.27", "architecture": "Zen"}
     here = {**manifest_mod.platform_record(), "blas": [numpy_blas]}
     both = {**here, "blas": [numpy_blas, scipy_blas]}
     other_kernel = {**here, "blas": [{**numpy_blas, "architecture": "SkylakeX"}]}
     stage_platforms = {
-        # One host with pip wheels: only the later stages import scipy, which loads its own OpenBLAS.
+        # One host with pip wheels: only the later stages import scipy, whose own OpenBLAS is an
+        # older one that names the CPU's kernel differently.
         1: {first: here, **dict.fromkeys(later, both)},
         # The same libraries on a CPU that selects another kernel.
         2: {first: here, **dict.fromkeys(later, other_kernel)},
