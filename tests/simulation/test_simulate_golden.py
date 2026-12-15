@@ -12,8 +12,10 @@ Coverage by config:
   * ``standard_no_am``     — standard mating, no assortment.
   * ``standard_single_am`` — single-trait Gaussian-copula assortment, then
                              the 1-D Metropolis refinement (ADR 0032).
-  * ``standard_both_am``   — both-trait 4-variate Gaussian copula + Metropolis + per-gen
-                             ``R_mf`` (the most complex standard-only path).
+  * ``standard_both_am``   — both-trait 4-variate Gaussian copula + dedup + Metropolis
+                             + per-gen ``R_mf`` (the most complex standard-only path).
+                             Its first iteration has a duplicate couple for
+                             dedup to split (issue #105).
   * ``standard_pergen``    — per-generation assort1 and E1 dicts, locking the
                              per-generation indexing (``assort*_per_gen[i]`` and
                              the ``parent_ce_gen = max(0, i-1)`` rho_w lookup).
@@ -88,7 +90,7 @@ _GOLDEN = {
     "wf": "2536ceee935d69f0e5349c0482653db6cd0c9469a15e34716b64bdb3e15b0ab1",
     "standard_no_am": "4e7ac548c3bd276beb6867d55a2095874e9ddf0d41865a139c7ee804a00bcf74",
     "standard_single_am": "495ced9b16db4bae2138ca5e1f3e28df7b4e77dd79eb7756c41f185567171489",
-    "standard_both_am": "c864b63e87d374d1c2c21b7599d3938453b47c5a9cb6f2e42a3d66b17438ec34",
+    "standard_both_am": "2d13349cf32ebe370da17970090624e3b039738b40e6a5eb100f0052f2a60d9c",
     "standard_pergen": "d7fd26e663445916d1815f9973b1fd4116903f7e588aae7f4a3bedf23d56e7a7",
     "standard_single_am_tied": "61cfd89a8215b113dc631470717d13521f297844216e8d24bc0b3e68040be063",
 }
@@ -106,7 +108,7 @@ _LIABILITY_MOMENTS = {
     "wf": ((11.706006066578304, 364.8899223652699), (-62.96530503852552, 421.5227074757353)),
     "standard_no_am": ((-2.079512012262608, 381.15308042045274), (3.5688576636753524, 401.8477648687562)),
     "standard_single_am": ((-18.90982990720569, 426.03786755197984), (12.635799559807772, 364.9416854144426)),
-    "standard_both_am": ((-45.323538192443905, 399.6987932402044), (-36.17896883603139, 374.1565088068964)),
+    "standard_both_am": ((-18.529236863645504, 395.9324758364938), (-16.352587480135625, 386.1242717186324)),
     "standard_pergen": ((-32.32372151830066, 557.148933852334), (-32.13432988353675, 378.08354920258364)),
     "standard_single_am_tied": ((-17.42474395486336, 2199.15445896992), (60.78007501162868, 1903.2149829981527)),
 }

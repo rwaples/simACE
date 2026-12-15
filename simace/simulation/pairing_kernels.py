@@ -87,10 +87,24 @@ def _draw_pairs_python(indices, n):
 _draw_pairs = register_jitable(_draw_pairs_python)
 
 
+def _has_couple_python(fathers, rows_ptr, rows, female, father):
+    """Whether ``female`` (a CSR group of ``rows``) is already paired with ``father`` in one of her rows."""
+    for k in range(rows_ptr[female], rows_ptr[female + 1]):  # noqa: SIM110  # njit compiles no any() over a generator
+        if fathers[rows[k]] == father:
+            return True
+    return False
+
+
+_has_couple = njit(cache=True)(_has_couple_python)
+
+
 def _metropolis_full_python(
     fz,
     mz,
-    male_perm,
+    fathers,
+    female_group,
+    rows_ptr,
+    rows,
     S1,
     S2,
     S12,
@@ -104,10 +118,16 @@ def _metropolis_full_python(
     max_proposals,
     seed,
 ):
-    """Full Metropolis loop with direct random pair proposals, no Python transitions.
+    """Greedy father swaps until all four correlations are within ``tol``, never creating a duplicate couple.
 
-    Uses interleaved (M, 2) arrays for cache-friendly access: fz[:, 0] = f1_z,
-    fz[:, 1] = f2_z, mz[:, 0] = m1_z, mz[:, 1] = m2_z.
+    ``fz`` / ``mz`` are ``(M, 2)``: row ``k``'s mother's and father's
+    standardized liabilities on the two traits. ``fathers`` holds the father
+    ids and ``female_group[k]`` the mother's group in the CSR ``rows_ptr`` /
+    ``rows`` of rows per mother. A swap of the fathers of rows ``ii`` and
+    ``jj`` is kept when it lowers the total squared error of the four sums
+    against their targets, unless either new couple already exists (issue
+    #105). Each batch proposes ``M // 2`` disjoint pairs drawn from all ``M``
+    rows.
     """
     # numba's njit supports only the legacy global RNG, not np.random.Generator.
     np.random.seed(seed)  # noqa: NPY002
@@ -145,20 +165,23 @@ def _metropolis_full_python(
             oe2 = S2 - T2
             oe12 = S12 - T12
             oe21 = S21 - T21
-            if ne1 * ne1 + ne2 * ne2 + ne12 * ne12 + ne21 * ne21 < oe1 * oe1 + oe2 * oe2 + oe12 * oe12 + oe21 * oe21:
-                tmp0 = mz[ii, 0]
-                tmp1 = mz[ii, 1]
-                mz[ii, 0] = mz[jj, 0]
-                mz[ii, 1] = mz[jj, 1]
-                mz[jj, 0] = tmp0
-                mz[jj, 1] = tmp1
-                tmp_p = male_perm[ii]
-                male_perm[ii] = male_perm[jj]
-                male_perm[jj] = tmp_p
-                S1 += dk1
-                S2 += dk2
-                S12 += dk12
-                S21 += dk21
+            if ne1 * ne1 + ne2 * ne2 + ne12 * ne12 + ne21 * ne21 >= oe1 * oe1 + oe2 * oe2 + oe12 * oe12 + oe21 * oe21:
+                continue
+            if _has_couple(fathers, rows_ptr, rows, female_group[ii], fathers[jj]) or _has_couple(
+                fathers, rows_ptr, rows, female_group[jj], fathers[ii]
+            ):
+                continue
+            tmp0 = mz[ii, 0]
+            tmp1 = mz[ii, 1]
+            mz[ii, 0] = mz[jj, 0]
+            mz[ii, 1] = mz[jj, 1]
+            mz[jj, 0] = tmp0
+            mz[jj, 1] = tmp1
+            fathers[ii], fathers[jj] = fathers[jj], fathers[ii]
+            S1 += dk1
+            S2 += dk2
+            S12 += dk12
+            S21 += dk21
 
         proposals_done += batch
 
@@ -166,17 +189,6 @@ def _metropolis_full_python(
 
 
 _metropolis_full = njit(cache=True)(_metropolis_full_python)
-
-
-def _has_couple_python(fathers, rows_ptr, rows, female, father):
-    """Whether ``female`` (a CSR group of ``rows``) is already paired with ``father`` in one of her rows."""
-    for k in range(rows_ptr[female], rows_ptr[female + 1]):  # noqa: SIM110  # njit compiles no any() over a generator
-        if fathers[rows[k]] == father:
-            return True
-    return False
-
-
-_has_couple = njit(cache=True)(_has_couple_python)
 
 
 def _metropolis_single_python(fz, mz, fathers, female_group, rows_ptr, rows, S, T, M, tol, max_proposals, seed):

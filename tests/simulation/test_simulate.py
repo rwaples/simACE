@@ -268,7 +268,10 @@ class TestMetropolisHelpers:
         return dict(
             fz=np.array([[1.0, 0.0], [0.0, 0.0]]),
             mz=np.array([[0.0, 0.0], [1.0, 0.0]]),
-            male_perm=np.array([0, 1]),
+            fathers=np.array([10, 11]),
+            female_group=np.array([0, 1]),
+            rows_ptr=np.array([0, 1, 2]),
+            rows=np.array([0, 1]),
             S1=0.0,
             S2=0.0,
             S12=0.0,

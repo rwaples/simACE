@@ -9,6 +9,9 @@ Proposed 2026-10-22 for issues #73 and #74; plan in
 single-trait scenarios. Acceptance evidence (the before/after grid and the
 acceptance folders) is pending.
 
+Amended 2026-12-15 for issue #105: §8 moves the both-trait path's dedup
+before its Metropolis and gives it a partner rule of its own.
+
 ## Context
 
 - **#74.** The single-trait path of `_assortative_pair_partners` pairs
@@ -72,7 +75,38 @@ acceptance folders) is pending.
    couple never moved (a review finding). This changes both-trait output
    for a given seed too.
 
+8. **Both-trait dedup runs before Metropolis** (issue #105). The both-trait
+   path used to dedup after `_metropolis_full` with the single-trait
+   helper. Its rows are in female-slot order, so a duplicate's nearest row
+   was its own mother's other row, and no duplicate couple was ever removed.
+   Now `_dedup_couples` runs on the k-d match: it swaps a duplicate's father
+   with that of the nearest row whose swap repeats no couple, the lowest row
+   among equally near ones. Each swap removes a duplicate and adds none, so
+   it makes one pass. `_metropolis_full` then refuses a swap that would
+   create a duplicate couple, as `_metropolis_single` does, so the recorded
+   errors are the kernel's final sums over the couples returned. The
+   single-trait path keeps `_dedup_matings`.
+
 ## Evidence
+
+Issue #105, before and after §8: `_assortative_pair_partners` with
+`assort1 = 0.4`, `assort2 = 0.3`, within-person correlation 0.3, one pairing
+per seed, Linux ARM64. Converged means all four errors within
+`METROPOLIS_TOL`.
+
+| N | `mating_lambda` | seeds | duplicate couples left, before → after | converged, before → after |
+|---|---|---|---|---|
+| 200 | 0.8 | 200 | 67 → 0 | 79 → 76 |
+| 1,000 | 0.8 | 200 | 86 → 0 | 200 → 200 |
+| 1,000 | 2.5 | 200 | 718 → 0 | 200 → 200 |
+| 10,000 | 2.5 | 40 | 155 → 0 | 40 → 40 |
+| 50,000 | 2.5 | 12 | 49 → 0 | 12 → 12 |
+| 500,000 | 2.5 | 5 | 21 → 0 | 5 → 5 |
+
+At N = 200 the 8·M proposal cap already binds before §8. The median pairing
+time fell in every cell from N = 1,000, λ 2.5 up (0.96 s to 0.30 s at
+N = 500,000), because the five k-d tree passes and the recomputed errors are
+gone.
 
 `plans/issue-74-grid.py` runs `run_simulation` and `run_mate_correlation`
 with the same seeds on `dev` 949203f (before) and on this change (after).
@@ -140,6 +174,11 @@ generations per rep.
   and the shared proposal draw (golden digests `standard_single_am`,
   `standard_pergen` and `standard_both_am`). Random-mating and
   Wright-Fisher pedigrees do not change.
+- §8 changes a both-trait rep for a given seed when its k-d match makes a
+  duplicate couple or its Metropolis proposed a swap that would have made
+  one (golden digest `standard_both_am`). Extending an existing both-trait
+  scenario with more reps mixes the two pairings; recompute it with
+  `--force`.
 - Every rep gains `mating.yaml`, so `simace run` recomputes existing
   complete reps, whose new output is missing (`simace/cli/manifest.py`).
 - Large-N single-trait scenarios lose their cells to the tolerance gate,

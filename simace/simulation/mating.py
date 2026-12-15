@@ -221,9 +221,7 @@ def _assortative_pair_partners(
             if assort_matrix is not None
             else _cross_am_matrix(assort1, assort2, rho_w)
         )
-        matings, record = _pair_both_traits(
-            rng, female_slots, male_slots, liab_f, liab_m, pheno, assort1, assort2, R_mf
-        )
+        matings, record = _pair_both_traits(rng, female_slots, male_slots, liab_f, liab_m, assort1, assort2, R_mf)
     else:
         matings, record = _pair_single_trait(rng, female_slots, male_slots, liab_f, liab_m, pheno, assort1, assort2)
     if record.errors and not record.converged:
@@ -239,18 +237,20 @@ def _pair_both_traits(
     male_slots: np.ndarray,
     liab_f: tuple[np.ndarray, np.ndarray],
     liab_m: tuple[np.ndarray, np.ndarray],
-    pheno: np.ndarray,
     r1: float,
     r2: float,
     R_mf: np.ndarray,
 ) -> tuple[np.ndarray, AssortativePairing]:
-    """Pair on both traits: a 4-variate Gaussian copula on ``R_mf``, then Metropolis swaps and dedup.
+    """Pair on both traits: a 4-variate Gaussian copula on ``R_mf``, dedup, then Metropolis father swaps.
 
     The copula is the mate correlation structure of Border et al. (2022,
     Science). Each female's ideal mate is drawn from the Gaussian conditional
     given her two standardized liabilities, males are matched to those draws
-    with ``_kd_match``, and Metropolis greedy swaps remove the remaining
-    sampling error in the four Pearson correlations. Mate liabilities are
+    with ``_kd_match``, :func:`_dedup_couples` splits the duplicate couples
+    of the match, and Metropolis greedy swaps remove the remaining
+    sampling error in the four Pearson correlations without creating a
+    duplicate couple, so the recorded errors are those of the final couples
+    (issue #105). Mate liabilities are
     jointly normal, so thresholded mate concordance matches ``R_mf`` (issue
     #34: the previous moment matching hit the Pearson targets with heavy joint
     tails). ``r1`` and ``r2`` are the same-trait targets; ``R_mf``'s
@@ -258,10 +258,6 @@ def _pair_both_traits(
 
     Returns the matings in female-slot (mother) order and the pairing record.
     """
-    # Imported here, not at module level: scipy.spatial costs ~160 ms to import
-    # and only assortative mating needs the tree.
-    from scipy.spatial import cKDTree  # ty: ignore[unresolved-import]  # real class; scipy stubs omit it
-
     M = len(female_slots)
     c_target = R_mf[0, 1]
 
@@ -291,10 +287,13 @@ def _pair_both_traits(
     target = fz @ B + rng.standard_normal((M, 2)) @ noise_factor.T
     whiten = np.linalg.inv(np.linalg.cholesky(R_mm)).T
     male_perm = _kd_match(target @ whiten, males_z @ whiten)
+    duplicates_left = _dedup_couples(female_slots, male_slots, male_perm, *liab_f)
 
-    # Metropolis swaps remove the sampling error of the draw so the
-    # Pearson correlations land on R_mf.
+    # Metropolis swaps remove the sampling error of the draw and of dedup so
+    # the Pearson correlations land on R_mf. Rows are in female-slot order,
+    # so each mother's rows are already together.
     mz = males_z[male_perm]
+    fathers = male_slots[male_perm]
 
     T1 = r1 * M
     T2 = r2 * M
@@ -311,7 +310,10 @@ def _pair_both_traits(
     S1, S2, S12, S21, proposals = _metropolis_full(
         fz,
         mz,
-        male_perm,
+        fathers,
+        female_slots,
+        _rows_ptr(female_slots),
+        np.arange(M, dtype=np.int64),
         S1,
         S2,
         S12,
@@ -337,21 +339,17 @@ def _pair_both_traits(
         abs(S12 / M - c_target),
         abs(S21 / M - c_target),
     )
-    matings = np.column_stack([female_slots, male_slots[male_perm]])
+    matings = np.column_stack([female_slots, fathers])
+    if duplicates_left:  # the swaps never add a duplicate couple, but they can remove one
+        duplicates_left = int(_find_duplicate_pairs(matings).sum())
 
-    n_swaps, duplicates_left = _dedup_matings(matings, *liab_f, cKDTree)
-
-    targets = {"r1": (0, 0, r1), "r2": (1, 1, r2), "r12": (0, 1, c_target), "r21": (1, 0, c_target)}
-    if n_swaps == 0:
-        # No dedup swap: the Metropolis sums are the final slot-level correlations.
-        sums = {"r1": S1, "r2": S2, "r12": S12, "r21": S21}
-        errors = {name: sums[name] / M - r for name, (_, _, r) in targets.items()}
-    else:
-        errors = _slot_errors(pheno, matings, targets)
-    record = AssortativePairing(
-        "both", M, int(proposals), max_proposals, {k: float(v) for k, v in errors.items()}, int(duplicates_left)
-    )
-    return matings, record
+    errors = {
+        "r1": float(S1 / M - r1),
+        "r2": float(S2 / M - r2),
+        "r12": float(S12 / M - c_target),
+        "r21": float(S21 / M - c_target),
+    }
+    return matings, AssortativePairing("both", M, int(proposals), max_proposals, errors, duplicates_left)
 
 
 def _pair_single_trait(
@@ -466,11 +464,20 @@ def _refine_single_trait(
     # Rows grouped by mother (CSR), for the duplicate-couple check.
     rows = np.empty(M, dtype=np.int64)
     rows[slot_of_row] = np.arange(M, dtype=np.int64)
-    rows_ptr = np.zeros(int(mothers.max()) + 2, dtype=np.int64)
-    np.cumsum(np.bincount(mothers, minlength=len(rows_ptr) - 1), out=rows_ptr[1:])
     seed = int(rng.integers(2**63))
     S, proposals = _metropolis_single(
-        fz, mz, fathers, mothers, rows_ptr, rows, float(fz @ mz), target_r * M, M, METROPOLIS_TOL, max_proposals, seed
+        fz,
+        mz,
+        fathers,
+        mothers,
+        _rows_ptr(mothers),
+        rows,
+        float(fz @ mz),
+        target_r * M,
+        M,
+        METROPOLIS_TOL,
+        max_proposals,
+        seed,
     )
     matings[:, 1] = fathers
     return int(proposals), float(S)
@@ -481,14 +488,48 @@ def _zscore(x: np.ndarray) -> np.ndarray:
     return (x - x.mean()) / x.std()
 
 
-def _slot_errors(
-    pheno: np.ndarray, matings: np.ndarray, targets: dict[str, tuple[int, int, float]]
-) -> dict[str, float]:
-    """Slot-level Pearson correlation minus target, per ``name: (mother trait, father trait, target)`` (0-based)."""
-    # One row gather per side, then each trait's liability from its columns.
-    sides = [pheno[matings[:, side]] for side in (0, 1)]
-    z = {(side, t): _zscore(_liability(sides[side], t + 1)) for side in (0, 1) for t in (0, 1)}
-    return {name: float(np.mean(z[0, i] * z[1, j]) - r) for name, (i, j, r) in targets.items()}
+def _rows_ptr(mothers: np.ndarray) -> np.ndarray:
+    """CSR row pointer of the rows per mother id: mother ``m``'s rows are ``rows[ptr[m]:ptr[m + 1]]``."""
+    ptr = np.zeros(int(mothers.max()) + 2, dtype=np.int64)
+    np.cumsum(np.bincount(mothers, minlength=len(ptr) - 1), out=ptr[1:])
+    return ptr
+
+
+def _dedup_couples(
+    mothers: np.ndarray, male_slots: np.ndarray, male_perm: np.ndarray, liab1_f: np.ndarray, liab2_f: np.ndarray
+) -> int:
+    """Split each duplicate couple by swapping its father with the nearest free row's (``male_perm`` in place).
+
+    Row ``k`` pairs ``mothers[k]`` with ``male_slots[male_perm[k]]``, and
+    ``liab1_f`` / ``liab2_f`` are the mothers' liabilities in row order. A
+    row is free for a duplicate when the swap repeats no couple: its father
+    is not yet a partner of the duplicate's mother, and its mother not yet a
+    partner of the duplicate's father. That leaves out the mother's own other
+    rows, which are the nearest (distance 0) and whose swap changes nothing
+    (issue #105). Among the free rows the partner is the nearest in the
+    mothers' liability space, and the lowest row among those equally near.
+    Every swap removes a duplicate and adds none, so one pass is enough.
+
+    Returns:
+        The number of duplicate couples left: those with no free row.
+    """
+    fathers = male_slots[male_perm]
+    stuck = False
+    for d in np.flatnonzero(_find_duplicate_pairs(np.column_stack([mothers, fathers]))):
+        hers = mothers == mothers[d]
+        his = fathers == fathers[d]
+        if np.count_nonzero(hers & his) < 2:
+            continue  # an earlier swap took this couple's other row
+        free = ~(np.isin(fathers, fathers[hers]) | np.isin(mothers, mothers[his]))
+        if not free.any():
+            stuck = True
+            continue
+        dx = liab1_f - liab1_f[d]
+        dy = liab2_f - liab2_f[d]
+        partner = int(np.argmin(np.where(free, dx * dx + dy * dy, np.inf)))
+        fathers[d], fathers[partner] = fathers[partner], fathers[d]
+        male_perm[d], male_perm[partner] = male_perm[partner], male_perm[d]
+    return int(_find_duplicate_pairs(np.column_stack([mothers, fathers])).sum()) if stuck else 0
 
 
 #: Neighbours a dedup query asks for first; doubled for a query whose candidates are all as near as the nearest.
@@ -531,7 +572,7 @@ def _nearest_lowest_row(tree: Any, points: np.ndarray, queries: np.ndarray) -> n
 
 
 def _dedup_matings(matings: np.ndarray, liab1_f: np.ndarray, liab2_f: np.ndarray, cKDTree: Any) -> tuple[int, int]:
-    """Swap the father of each duplicate couple with a nearby female's (in place), for at most 5 passes.
+    """Single-trait dedup: swap the father of each duplicate couple with another row's (in place), at most 5 passes.
 
     Returns:
         The number of father swaps made and the number of duplicate couples left.
@@ -539,8 +580,10 @@ def _dedup_matings(matings: np.ndarray, liab1_f: np.ndarray, liab2_f: np.ndarray
     ``liab1_f`` / ``liab2_f`` are the female slots' liabilities in slot order.
     The single-trait copula reorders the rows, so there the partner is not a
     near female. Aligning them is worse: a duplicate's nearest row is then
-    often the same woman's other slot, and the swap changes nothing. Among
-    rows tied as nearest the partner is the lowest row (issue #103).
+    often the same woman's other slot, and the swap changes nothing (issue
+    #105; the both-trait path, whose rows are aligned, uses
+    :func:`_dedup_couples`). Among rows tied as nearest the partner is the
+    lowest row (issue #103).
     """
     # Deduplicate: swap with female-proximity partner to preserve correlations
     t_dedup = time.perf_counter()

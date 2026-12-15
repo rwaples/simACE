@@ -192,11 +192,15 @@ def test_the_both_trait_kernel_proposes_the_last_row_when_m_is_odd():
     fz = np.zeros((M, 2))
     mz = np.zeros((M, 2))
     fz[6, 0], mz[:, 0] = 1.0, [-1.0] * 6 + [1.0]
-    male_perm = np.arange(M, dtype=np.int64)
+    mothers = np.arange(M, dtype=np.int64)
+    fathers = np.arange(100, 100 + M, dtype=np.int64)
+    rows, rows_ptr = np.arange(M, dtype=np.int64), np.arange(M + 1, dtype=np.int64)
     s1 = float(fz[:, 0] @ mz[:, 0])
-    s1, *_ = _metropolis_full(fz, mz, male_perm, s1, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, M, 1e-9, 8 * M, 3)
+    s1, *_ = _metropolis_full(
+        fz, mz, fathers, mothers, rows_ptr, rows, s1, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, M, 1e-9, 8 * M, 3
+    )
     assert s1 == pytest.approx(-1.0)
-    assert male_perm[6] != 6
+    assert fathers[6] != 106
 
 
 def test_the_python_reference_kernel_is_deterministic_under_its_seed():
@@ -204,13 +208,16 @@ def test_the_python_reference_kernel_is_deterministic_under_its_seed():
     M = 301
     fz = rng.standard_normal((M, 2))
     mz = rng.standard_normal((M, 2))
+    mothers = np.arange(M, dtype=np.int64)
+    rows, rows_ptr = np.arange(M, dtype=np.int64), np.arange(M + 1, dtype=np.int64)
     runs = []
     for _ in range(2):
-        perm = np.arange(M, dtype=np.int64)
+        fathers = np.arange(M, dtype=np.int64)
         out = _metropolis_full_python(
-            fz.copy(), mz.copy(), perm, 0.0, 0.0, 0.0, 0.0, 30.0, 30.0, 0.0, 0.0, M, 1e-9, 4 * M, 9
-        )
-        runs.append((perm.copy(), out))
+            fz.copy(), mz.copy(), fathers, mothers, rows_ptr, rows, 0.0, 0.0, 0.0, 0.0, 30.0, 30.0, 0.0, 0.0,
+            M, 1e-9, 4 * M, 9,
+        )  # fmt: skip
+        runs.append((fathers.copy(), out))
     assert np.array_equal(runs[0][0], runs[1][0])
     assert runs[0][1] == runs[1][1]
 
@@ -227,3 +234,34 @@ def test_both_trait_recorded_errors_match_the_final_pairing(lam, seed):
         x, y = pheno[matings[:, 0], i], pheno[matings[:, 1], j]
         realized = float(np.mean((x - x.mean()) / x.std() * (y - y.mean()) / y.std()))
         assert errors[name] + (0.3 if name in ("r1", "r2") else 0.0) == pytest.approx(realized, abs=1e-9)
+
+
+@pytest.mark.parametrize(("n", "lam"), [(200, 0.8), (1000, 0.8), (1000, 2.5)])
+@pytest.mark.parametrize("seed", range(8))
+def test_both_trait_pairing_leaves_no_duplicate_couple(n, lam, seed):
+    """Dedup removes every duplicate couple and the swaps after it create none (issue #105)."""
+    rng = np.random.default_rng([105, n, seed])
+    mi, mc, fi, fc, pheno = _population(rng, n, lam)
+    matings, record = _assortative_pair_partners(rng, mi, mc, fi, fc, pheno, 0.4, 0.3, rho_w=0.0)
+    assert record.mode == "both"
+    assert not _find_duplicate_pairs(matings).any()
+    assert record.duplicates_left == 0
+
+
+def test_the_both_trait_kernel_never_creates_a_duplicate_couple():
+    rng = np.random.default_rng(0)
+    # 300 mothers with 3 slots each over 40 fathers: swaps that would repeat a couple are common.
+    M = 900
+    mothers = np.repeat(np.arange(300), 3)
+    fathers = np.concatenate([rng.choice(40, size=3, replace=False) for _ in range(300)]) + 1000
+    fz = rng.standard_normal((300, 2))[mothers]
+    mz = rng.standard_normal((40, 2))[fathers - 1000]
+    rows, rows_ptr = np.arange(M, dtype=np.int64), np.arange(0, M + 1, 3, dtype=np.int64)
+    sums = [float(fz[:, i] @ mz[:, j]) for i, j in ((0, 0), (1, 1), (0, 1), (1, 0))]
+    *final, proposals = _metropolis_full(
+        fz, mz, fathers, mothers, rows_ptr, rows, *sums, 0.9 * M, 0.9 * M, 0.0, 0.0, M, 1e-9, 8 * M, 7
+    )
+    assert proposals == 8 * M  # the tolerance is unreachable, so it runs to the cap
+    assert not _find_duplicate_pairs(np.column_stack([mothers, fathers])).any()
+    assert final[0] != sums[0]  # it did swap
+    assert float(fz[:, 0] @ mz[:, 0]) == pytest.approx(final[0], abs=1e-6)  # the sums track the swapped fathers

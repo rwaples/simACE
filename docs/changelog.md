@@ -12,6 +12,20 @@ releases shipped after 2026.05.3.
 
 ## Unreleased
 
+### Fixed
+
+- **Two-trait assortment no longer leaves duplicate couples**
+  ([#105](https://github.com/rwaples/simACE/issues/105)). Dedup swapped each
+  duplicate couple's father with another slot of the same mother, which
+  changed nothing, so one couple could hold two mating slots. Dedup now runs
+  before the Metropolis swaps and picks a slot whose swap repeats no couple,
+  and the swaps refuse to create one
+  ([ADR 0032](adr/0032-single-trait-pinning-and-pairing-records.md) §8). A
+  two-trait run that had a duplicate couple gives a different pedigree for
+  its seed than before; recompute an existing two-trait scenario with
+  `--force` before adding replicates. `duplicates_left` in `mating.yaml`
+  shows which replicates had one.
+
 ### Platforms and reproducibility
 
 - **Single-trait and per-generation assortment give a different pedigree for
@@ -19,9 +33,9 @@ releases shipped after 2026.05.3.
   slots) now sort in input order, and the pairing kernels no longer compile
   with `fastmath`, so that x86-64 and ARM64 pair the same way
   ([ADR 0035](adr/0035-supported-platforms-and-reproducibility.md)).
-  Wright-Fisher mating, standard mating without assortment, and two-trait
-  assortment are unchanged. Extending an existing single-trait scenario with
-  more replicates mixes the two pairings; recompute it with `--force`.
+  Wright-Fisher mating and standard mating without assortment are unchanged.
+  Extending an existing single-trait scenario with more replicates mixes the
+  two pairings; recompute it with `--force`.
 - **macOS on Apple Silicon and Linux on ARM64 are supported**, for the
   pipeline and for the library. The locked environment covers `linux-64`,
   `linux-aarch64` and `osx-arm64`. `--max-memory` and `tools/host_check.py`
