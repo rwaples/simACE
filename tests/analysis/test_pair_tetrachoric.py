@@ -131,6 +131,10 @@ def test_an_se_pass_over_the_memory_budget_leaves_r_and_withholds_se(pedigree, m
             assert got[section][key][code] == {**want[section][key][code], "se": None}
         assert got["tetrachoric_by_sex"]["female"]["trait1"][code]["se"] is None
     assert got["cross_trait_tetrachoric"]["same_person"] == want["cross_trait_tetrachoric"]["same_person"]
+    assert (want["cross_trait_tetrachoric"]["pairwise_se"], got["cross_trait_tetrachoric"]["pairwise_se"]) == (
+        "clustered",
+        "none",
+    )
 
 
 def test_every_pooled_entry_has_a_positive_se(pedigree):

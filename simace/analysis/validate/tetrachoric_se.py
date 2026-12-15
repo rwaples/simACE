@@ -21,6 +21,11 @@ passed on. In smaller samples the sandwich SE reads low in some cells and
 the test fails correct simulations (ADR 0037). Every cell of such a rep is
 not applicable, and a scenario whose reps all are leaves the verdict.
 
+It does not apply either to a rep whose report holds no clustered SE:
+``cross_trait_tetrachoric.pairwise_se`` is ``"none"`` when Analyze's SE pass
+did not fit its memory budget, and absent from a report written before the
+clustered SE, whose ``se`` counts every pair as independent.
+
 A cell is not applicable in a rep with fewer than
 :data:`MIN_EXPECTED_CONCORDANT` expected concordant affected pairs,
 ``n_pairs · K_a · K_b`` from the sample prevalences ``K`` of its two traits
@@ -71,15 +76,28 @@ def _entries(sample: Mapping[str, Any]) -> Iterator[tuple[str, Mapping[str, Any]
         yield f"cross_{code}", entry, prevalence["trait1"] * prevalence["trait2"]
 
 
-def _cell(entry: Mapping[str, Any], concordance_rate: float, small_sample: str | None) -> dict[str, Any]:
+def _whole_rep_reason(report: Mapping[str, Any]) -> str | None:
+    """Why the test does not apply to the rep at all, or None when it does."""
+    kind = report["observed"][SCOPE]["cross_trait_tetrachoric"].get("pairwise_se")
+    if kind is None:
+        return "report.yaml predates the clustered SE: recompute the rep"
+    if kind != "clustered":
+        return "report.yaml has no clustered SE: the SE pass did not fit its memory budget"
+    n_sample = report["scopes"][SCOPE]["n_individuals"]
+    if n_sample < MIN_SAMPLE:
+        return f"analysis sample of {n_sample} individuals < {MIN_SAMPLE}"
+    return None
+
+
+def _cell(entry: Mapping[str, Any], concordance_rate: float, whole_rep: str | None) -> dict[str, Any]:
     stats = {
         "observed": entry["r"],
         "se": entry["se"],
         "n_pairs": entry["n_pairs"],
         "expected_concordant": entry["n_pairs"] * concordance_rate,
     }
-    if small_sample is not None:
-        return not_applicable_cell(small_sample, **stats)
+    if whole_rep is not None:
+        return not_applicable_cell(whole_rep, **stats)
     if stats["expected_concordant"] < MIN_EXPECTED_CONCORDANT:
         reason = f"fewer than {MIN_EXPECTED_CONCORDANT:g} expected concordant affected pairs"
         return not_applicable_cell(reason, **stats)
@@ -92,11 +110,10 @@ def run_tetrachoric_se(inputs: RepInputs) -> dict[str, Any]:
     """Copy the rep's pairwise tetrachoric ``r`` and ``se`` into cells.
 
     Returns:
-        ``{"scope", "cells", "summary"}``, and ``not_applicable`` for a
-        sample below :data:`MIN_SAMPLE`; a cell holds ``observed`` (``r``),
+        ``{"scope", "cells", "summary"}``, and ``not_applicable`` when the
+        test does not apply to the rep; a cell holds ``observed`` (``r``),
         ``se``, ``n_pairs`` and ``expected_concordant``.
     """
-    n_sample = inputs.report["scopes"][SCOPE]["n_individuals"]
-    small = f"analysis sample of {n_sample} individuals < {MIN_SAMPLE}" if n_sample < MIN_SAMPLE else None
-    cells = {name: _cell(entry, rate, small) for name, entry, rate in _entries(inputs.report["observed"][SCOPE])}
-    return section(SCOPE, cells, small)
+    whole_rep = _whole_rep_reason(inputs.report)
+    cells = {name: _cell(entry, rate, whole_rep) for name, entry, rate in _entries(inputs.report["observed"][SCOPE])}
+    return section(SCOPE, cells, whole_rep)

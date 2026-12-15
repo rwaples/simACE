@@ -56,7 +56,9 @@ an SE and no expected value.
    its cell does not hold the entry's pairs, and in every entry when the
    first pass does not fit pg-phenotype's default memory budget of 1 GiB.
    Analyze logs the refusal and does not try the second pass. `r` does not
-   depend on the passes.
+   depend on the passes. `cross_trait_tetrachoric.pairwise_se` records which
+   SE the four sections hold: `clustered`, or `none` after a refusal. A
+   report written before this ADR has no such key.
 4. **Strata keep their meaning.** A generation's entry holds the pairs
    whose first member (the offspring of a parent-offspring pair) is in it. A
    sex's entry holds the pairs whose members both have that sex, so `MO` has
@@ -83,6 +85,9 @@ an SE and no expected value.
    verdict reads one file per rep under ADR 0028 §4's one-build rule, and
    `simace validate` needs no second path for a test without one.
 8. **Applicability.**
+   - The test does not apply to a rep whose report has no clustered SE:
+     `pairwise_se` is `none`, or absent, in which case its `se` is the old
+     every-pair one and the reason says to recompute the rep.
    - The test does not apply to a rep whose analysis sample has fewer than
      60,000 individuals, the size of the samples its acceptance passed on.
      Every cell is then `not_applicable`, and a scenario whose reps all are

@@ -22,7 +22,17 @@ def _entry(r: float | None, se: float | None, n_pairs: int, **extra: float) -> d
     return {"r": r, "se": se, "n_pairs": n_pairs, **extra}
 
 
-def _report(tmp_path, *, fs=(0.3, 0.02, 4000), mz=(0.6, 0.2, 40), k1=0.1, k2=0.2, k_gen5=0.02, n_sample=60_000):
+def _report(
+    tmp_path,
+    *,
+    fs=(0.3, 0.02, 4000),
+    mz=(0.6, 0.2, 40),
+    k1=0.1,
+    k2=0.2,
+    k_gen5=0.02,
+    n_sample=60_000,
+    pairwise_se="clustered",
+):
     """A report whose pairwise sections hold MZ and FS: FS well filled, MZ sparse."""
 
     def by_code(**extra: float) -> dict:
@@ -47,6 +57,8 @@ def _report(tmp_path, *, fs=(0.3, 0.02, 4000), mz=(0.6, 0.2, 40), k1=0.1, k2=0.2
             "cross_person": by_code(),
         },
     }
+    if pairwise_se is not None:
+        sample["cross_trait_tetrachoric"]["pairwise_se"] = pairwise_se
     path = tmp_path / "report.yaml"
     scopes = {"analysis_sample": {"n_individuals": n_sample}}
     path.write_text(yaml.safe_dump({"scopes": scopes, "observed": {"analysis_sample": sample}}))
@@ -114,6 +126,21 @@ def test_a_small_sample_leaves_the_whole_test_not_applicable(tmp_path) -> None:
     assert section["cells"]["trait1_FS"]["observed"] == 0.3
     assert section["summary"]["n_scored"] == 0
     assert "not_applicable" not in run_tetrachoric_se(_report(tmp_path, n_sample=MIN_SAMPLE))
+
+
+@pytest.mark.parametrize(
+    ("pairwise_se", "reason"),
+    [
+        # A report from before the clustered SE holds the every-pair SE: testing it would fail a correct rep.
+        (None, "report.yaml predates the clustered SE: recompute the rep"),
+        # Analyze's SE pass was refused for memory: every se is null, which is not missing coverage.
+        ("none", "report.yaml has no clustered SE: the SE pass did not fit its memory budget"),
+    ],
+)
+def test_a_report_without_the_clustered_se_leaves_the_test_not_applicable(tmp_path, pairwise_se, reason) -> None:
+    section = run_tetrachoric_se(_report(tmp_path, pairwise_se=pairwise_se))
+    assert section["not_applicable"] == reason
+    assert {cell["status"] for cell in section["cells"].values()} == {"not_applicable"}
 
 
 def test_registry_entry() -> None:

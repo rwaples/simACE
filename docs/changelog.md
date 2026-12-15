@@ -31,7 +31,8 @@ releases shipped after 2026.05.3.
     other. `r` for `MO` and `FO` is unchanged.
   - `se` is null in every pairwise entry when the sample is too large for
     pg-phenotype's 1 GiB memory budget, as at `bench5M`; `r` is still
-    reported.
+    reported. The new key `cross_trait_tetrachoric.pairwise_se` is
+    `clustered` or `none`.
   - In samples under 60,000 individuals the SE reads low in some cells; at
     3,000 the scenario medians of that ratio are 1.04 to 1.09.
   - Analyze takes longer: 1.00 to 1.41 s at 60,000 individuals, 2.27 to
@@ -68,7 +69,8 @@ releases shipped after 2026.05.3.
   affected pairs. `se_calibration` and `onset_tau` pass their folder
   verdicts with it. Every scenario's `validation.yaml` gains a
   `checks.tetrachoric_se` section, so `simace validate` revalidates existing
-  replicates.
+  replicates. A replicate computed before this change has no clustered SE,
+  and the test leaves it out with the reason; recompute it with `--force`.
 
 ### Removed
 

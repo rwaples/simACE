@@ -22,6 +22,8 @@ over the pairs, one with generations as strata and one with sexes. ``se`` is
 does not hold the entry's pairs, and everywhere when the first pass does
 not fit pg-phenotype's memory budget (:data:`SE_MEMORY_BUDGET_BYTES`), which
 is logged; the second pass is then not tried.
+``cross_trait_tetrachoric.pairwise_se`` says which happened for all four
+sections: ``"clustered"``, or ``"none"`` after a refused pass.
 
 Strata: a generation's entry holds the pairs whose first member (the
 offspring of a parent-offspring pair) is in it; a sex's entry holds the pairs
@@ -187,6 +189,8 @@ def compute_pair_tetrachoric(df: _Frame, df_ped: _Frame, *, moments: Relationshi
         ``generation`` column) and ``tetrachoric_by_sex`` entries
         ``{r, se, n_pairs, liability_r}``. ``r`` is ``None`` below ten pairs
         or when a side is constant; ``se`` also as the module says.
+        ``cross_trait_tetrachoric.pairwise_se`` is ``"clustered"`` or
+        ``"none"``.
     """
     se = _SePasses(df, df_ped)
     codes = list(RELATIONSHIP_TYPES)
@@ -213,6 +217,7 @@ def compute_pair_tetrachoric(df: _Frame, df_ped: _Frame, *, moments: Relationshi
         },
         "cross_trait_tetrachoric": {
             **same_person_tetrachoric(df),
+            "pairwise_se": "clustered" if se.pooled is not None else "none",
             "cross_person": {code: sample.entry(code, 1, 2, se.cell(se.pooled, code, 1, 2)) for code in codes},
         },
         "tetrachoric_by_sex": {

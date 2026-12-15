@@ -230,7 +230,9 @@ A cell's `status` is `scored`, with `observed`, `expected`, `se` and
 cannot be scored (it counts against the verdict's coverage); or
 `not_applicable`, with its `reason`, when its quantity is degenerate in the
 replicate, such as a residual with zero variance (it is left out of
-coverage). A `tetrachoric_se` cell is `not_applicable` with fewer than 5
+coverage). Every `tetrachoric_se` cell is `not_applicable` when the report's
+`cross_trait_tetrachoric.pairwise_se` is not `clustered` or the analysis
+sample has fewer than 60,000 individuals, and one cell with fewer than 5
 expected concordant affected pairs, and its scored cells have no
 `expected` or `z`: the test is of the SE. A whole check is `not_applicable`, with no cells, when the
 scenario gives it none: onset τ with no frailty trait, `mendelian_residual`
