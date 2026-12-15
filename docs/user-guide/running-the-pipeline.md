@@ -102,7 +102,10 @@ the recorded generation 0 tests `total_variance` and `cross_trait_rC`
 ([Methods, Recorded generation 0](../concepts/methods.md#recorded-generation-0)),
 and `mate_correlation`, the mate correlations per parents' generation
 ([Methods, Mate correlation](../concepts/methods.md#mate-correlation)),
-which read the recorded pedigree and the parameters in `report.yaml`.
+which read the recorded pedigree and the parameters in `report.yaml`, and
+`tetrachoric_se`, which reads the pairwise tetrachoric correlations and
+their SEs from `report.yaml`
+([Methods, Tetrachoric SE](../concepts/methods.md#tetrachoric-se)).
 
 It works on complete replicates only, skipping the others with their state,
 and writes each replicate's `validation.yaml`. A replicate whose

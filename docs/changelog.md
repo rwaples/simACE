@@ -12,6 +12,71 @@ releases shipped after 2026.05.3.
 
 ## Unreleased
 
+### Changed
+
+- **The pairwise tetrachoric sections report a clustered SE**
+  ([#60](https://github.com/rwaples/simACE/issues/60),
+  [ADR 0037](adr/0037-clustered-tetrachoric-se-and-its-calibrated-test.md)).
+  `se` in `tetrachoric`, `tetrachoric_by_generation`, `tetrachoric_by_sex`
+  and `cross_trait_tetrachoric.cross_person` is pg-phenotype's cluster
+  sandwich: two pairs are in one cluster when they share a member or their
+  most recent common ancestor. It replaces the SE that counted every pair
+  as independent, which was a lower bound. On the 600 `se_calibration`
+  replicates the SD of `r` across replicates over the root-mean-square SE is
+  0.85 to 1.24 per scenario and category in the pooled sections (median
+  1.02); with the old SE it is 0.92 to 1.65 (median 1.19).
+  - `r` changes for the symmetric categories (MZ, FS, MHS, PHS, 1C): each
+    pair now enters in both orders, so the fit has one threshold, and the
+    cross-trait fit reads trait 1 of each member against trait 2 of the
+    other. `r` for `MO` and `FO` is unchanged.
+  - `se` is null in every pairwise entry when the sample is too large for
+    pg-phenotype's 1 GiB memory budget, as at `bench5M`; `r` is still
+    reported.
+  - In samples under 60,000 individuals the SE reads low in some cells; at
+    3,000 the scenario medians of that ratio are 1.04 to 1.09.
+  - Analyze takes longer: 1.00 to 1.41 s at 60,000 individuals, 2.27 to
+    5.08 s at `bench500K` and 22.1 to 31.6 s at `bench5M`, on one thread.
+  - `cross_trait_tetrachoric.same_person` and `same_person_by_generation`
+    keep their SE.
+  - `report.yaml`'s schema version is unchanged. Recompute a scenario with
+    `--force` to get the new values.
+- **`quality_checks` rows state what they compare**
+  ([#100](https://github.com/rwaples/simACE/issues/100)).
+  - `statistical.c{t}_inheritance` has `observed` (the share of households
+    or mating pairs that share C), `expected` 1.0 and `tolerance` 0.01.
+    They were null.
+  - `twins.twin_rate`, `heritability.falconer_estimate_trait{t}` and
+    `am_equilibrium.am_equilibrium_A{t}` have their `tolerance`, which was
+    only in the message. For `twin_rate` it is the pair-count bound on the
+    rate's scale.
+  - `truth.recorded_pedigree.family_structure.twin_rate.expected` is always
+    `2q`. `observed` is null exactly when the pedigree has no non-founder;
+    both were null when twins existed and no non-founder did.
+  - With no twin among the non-founders, `twin_rate` is scored against the
+    binomial bound like any other count. It used to pass when `p_mztwin`
+    was under 0.01 and fail otherwise, whatever the sample size. With no
+    non-founder it is not checked.
+
+### Added
+
+- **`tetrachoric_se`, a calibrated test of the clustered SE**
+  ([#60](https://github.com/rwaples/simACE/issues/60), ADR 0037).
+  `simace validate` copies each pairwise tetrachoric `r` and `se` from
+  `report.yaml` and tests, across replicates, the variance of `r` against
+  the mean squared SE with a χ² bound. It applies from 60,000 individuals in
+  the analysis sample and to cells with at least 5 expected concordant
+  affected pairs. `se_calibration` and `onset_tau` pass their folder
+  verdicts with it. Every scenario's `validation.yaml` gains a
+  `checks.tetrachoric_se` section, so `simace validate` revalidates existing
+  replicates.
+
+### Removed
+
+- `scripts/se_calibration.py`: `tetrachoric_se` replaces it, and
+  `scripts/tetrachoric_se_study.py` prints ADR 0037's evidence.
+- `compute_tetrachoric_by_generation` and `compute_tetrachoric_by_sex` in
+  `simace.analysis.stats`; `compute_pair_tetrachoric` fills those sections.
+
 ### Fixed
 
 - **Two-trait assortment no longer leaves duplicate couples**

@@ -38,8 +38,6 @@ from .correlations import (
     compute_parent_offspring_corr,
     compute_parent_offspring_corr_by_sex,
     compute_tetrachoric,
-    compute_tetrachoric_by_generation,
-    compute_tetrachoric_by_sex,
 )
 from .effective_size import (
     compute_effective_size,
@@ -92,8 +90,6 @@ __all__ = [
     "compute_prevalence",
     "compute_regression",
     "compute_tetrachoric",
-    "compute_tetrachoric_by_generation",
-    "compute_tetrachoric_by_sex",
     "create_sample",
     "ne_drift_expected_ztp",
     "regression_estimator_regime_ok",

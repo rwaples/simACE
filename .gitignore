@@ -8,7 +8,7 @@ external/
 /scripts/*
 !/scripts/audit_results_footprint.py
 !/scripts/calibrate_frailty_scale.py
-!/scripts/se_calibration.py
+!/scripts/tetrachoric_se_study.py
 !/scripts/inheritance_residual_study.py
 !/scripts/household_draw_power.py
 !/scripts/onset_tau_calibration.py

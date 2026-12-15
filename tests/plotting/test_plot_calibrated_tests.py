@@ -39,7 +39,8 @@ def _verdict(stats: list[dict]) -> dict:
 
 
 def test_the_page_covers_every_test_without_its_own_page() -> None:
-    assert set(PAGE_TESTS) == set(ON_DEMAND_CHECKS) - {"onset_tau", "mate_correlation"}
+    # onset_tau and mate_correlation have pages of their own; tetrachoric_se has no z to draw.
+    assert set(PAGE_TESTS) == set(ON_DEMAND_CHECKS) - {"onset_tau", "mate_correlation", "tetrachoric_se"}
     assert {"mendelian_residual", "household_draw", "total_variance", "cross_trait_rC"} <= set(PAGE_TESTS)
 
 

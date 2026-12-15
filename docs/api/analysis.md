@@ -41,6 +41,10 @@
 
 ::: simace.analysis.stats.correlations
 
+### stats.pair_tetrachoric
+
+::: simace.analysis.stats.pair_tetrachoric
+
 ### stats.incidence
 
 ::: simace.analysis.stats.incidence

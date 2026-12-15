@@ -30,16 +30,12 @@ from .censoring import (
 )
 from .correlations import (
     compute_affected_correlations,
-    compute_cross_trait_tetrachoric,
     compute_liability_correlations,
     compute_mate_correlation,
     compute_observed_h2_estimators,
     compute_parent_offspring_affected_corr,
     compute_parent_offspring_corr,
     compute_parent_offspring_corr_by_sex,
-    compute_tetrachoric,
-    compute_tetrachoric_by_generation,
-    compute_tetrachoric_by_sex,
 )
 from .incidence import (
     compute_cumulative_incidence,
@@ -53,6 +49,7 @@ from .incidence import (
     compute_regression,
 )
 from .moments import Stratum, relationship_moments_for
+from .pair_tetrachoric import compute_pair_tetrachoric
 from .pedigree import compute_mean_family_size, compute_parent_status
 from .sampling import create_sample
 
@@ -213,12 +210,7 @@ def build_stats_report(
     _log_elapsed("Fast correlation stats", t0)
 
     t_mle = time.perf_counter()
-    tetrachoric = {
-        "tetrachoric": compute_tetrachoric(moments=moments),
-        "tetrachoric_by_generation": compute_tetrachoric_by_generation(df, moments=moments),
-        "cross_trait_tetrachoric": compute_cross_trait_tetrachoric(df, moments=moments),
-        "tetrachoric_by_sex": compute_tetrachoric_by_sex(moments=moments),
-    }
+    tetrachoric = compute_pair_tetrachoric(df, df_ped, moments=moments)
     _log_elapsed("Tetrachoric correlation stats", t_mle)
 
     return SampleStats(

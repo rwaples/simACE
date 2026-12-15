@@ -1,9 +1,12 @@
-# Tetrachoric SE calibration (simACE #55).
+# Tetrachoric SE calibration (simACE #55, #60; ADR 0037).
 #
-# The report's tetrachoric SE treats every relative pair as its own
-# cluster, but pairs share people. These scenarios measure how far the
-# mean reported `se` falls below the SD of `r` across replicates, per
-# relationship category: scripts/se_calibration.py reads the reps.
+# The report's pairwise tetrachoric SE clusters pairs that share a person or
+# their most recent common ancestor (pg-phenotype ADR 0013). These scenarios
+# are the acceptance of the `tetrachoric_se` calibrated test, which compares
+# the spread of `r` across replicates with the reported `se`, per
+# relationship category: `simace validate se_calibration`.
+# scripts/tetrachoric_se_study.py sets the every-pair SE the report held
+# before #60 beside it on the same reps.
 #
 # Axes: sibship structure (mating_lambda 0.5 vs 3.0; more partners means
 # more half-sibs and smaller full sibships) x prevalence (K 0.10 vs 0.02),
@@ -13,8 +16,8 @@
 # Case status is liability-threshold (adult/ltm), but the default age-window
 # and death censoring make the observed threshold vary by person, so the
 # tetrachoric model is only approximately right. The SE is a sandwich, which
-# stays valid under that misspecification when pairs are independent, so a
-# gap between SD(r) and the SE measures the dependence between pairs.
+# stays valid under that misspecification, so a gap between SD(r) and the SE
+# measures dependence between pairs that its clusters miss.
 #
 # Base seeds are 100 apart, one block of `replicates` each, so no two
 # scenarios share a rep seed. Until pg-phenotype #21 they were 55010-55060,

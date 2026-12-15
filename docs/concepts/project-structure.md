@@ -85,6 +85,7 @@ simACE/
 │   │   │   ├── moments.py                # Relationship moments of the analysis sample (one engine pass, ADR 0022)
 │   │   │   ├── correlations.py           # Pairwise correlations, parent-offspring regressions, h² estimators
 │   │   │   ├── tetrachoric.py            # Tetrachoric correlation primitives
+│   │   │   ├── pair_tetrachoric.py       # Analyze's pairwise tetrachoric sections, clustered SE (pg-phenotype)
 │   │   │   ├── pedigree.py               # Family size and parent-presence summaries
 │   │   │   ├── incidence.py              # Prevalence, mortality, cumulative incidence, joint affection
 │   │   │   ├── censoring.py              # Censoring window, confusion matrix, cascade, person-years
@@ -107,6 +108,7 @@ simACE/
 │   │       ├── onset_tau.py              # Onset τ for frailty traits
 │   │       ├── runner.py                 # Per-rep `simace validate --checks` primitive
 │   │       ├── schema_file.py            # Reads schema'd validation.yaml / validation_summary.yaml
+│   │       ├── tetrachoric_se.py         # Tetrachoric SE calibrated test, cells from report.yaml (ADR 0037)
 │   │       └── verdict.py                # Rules across reps, Bonferroni families, validation_summary.yaml
 │   └── plotting/
 │       ├── plot_utils.py                 # Shared plotting helpers (finalize_plot, violin, heatmap)

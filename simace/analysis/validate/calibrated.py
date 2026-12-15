@@ -2,7 +2,8 @@
 
 A calibrated test has a designed false-positive rate, so one rep's result is
 one draw: each rep's ``validation.yaml`` holds its cells and no per-rep pass.
-A cell is scored (observed, expected, SE, z), information (reported with the
+A cell is scored (observed, expected, SE, z; a test of the SE itself scores
+an estimate and its SE, with no expected value or z), information (reported with the
 reason it is not scored; it counts against coverage), or not applicable
 (the quantity is degenerate in this rep, such as a residual with zero
 variance; left out of the coverage count, ADR 0029 §4). The verdict is
@@ -40,7 +41,7 @@ if TYPE_CHECKING:
 
     from simace.simulation.params import SimulationParams
 
-    from .verdict import ZCalibration
+    from .verdict import SeCalibration, ZCalibration
 
 #: Share of correct reps whose largest |z| exceeds the per-rep bound of :func:`summarize`.
 FAMILYWISE_ALPHA = 0.05
@@ -51,7 +52,7 @@ class RepInputs:
     """What a calibrated test may read of one rep; each file is read only when a test asks for it."""
 
     pedigree_path: Path
-    #: The rep's ``report.yaml``; None when no requested check reads :attr:`sim`.
+    #: The rep's ``report.yaml``; None when no requested check reads :attr:`report` or :attr:`sim`.
     report_path: Path | None
     seed: int
     #: ``run_phenotype``'s keyword arguments other than ``seed``.
@@ -67,14 +68,20 @@ class RepInputs:
         return read_pedigree(self.pedigree_path)
 
     @cached_property
-    def sim(self) -> SimulationParams:
-        """The parameters the rep was built with, parsed from ``report.yaml``'s ``inputs.parameters``."""
+    def report(self) -> dict[str, Any]:
+        """The rep's ``report.yaml``."""
         from simace.core.yaml_io import load_yaml
-        from simace.simulation.params import SimulationParams
 
         if self.report_path is None:
-            raise ValueError("this check reads the scenario parameters: pass the rep's report.yaml (--report)")
-        return SimulationParams.from_mapping(load_yaml(self.report_path)["inputs"]["parameters"])
+            raise ValueError("this check reads the rep's report.yaml: pass it (--report)")
+        return load_yaml(self.report_path)
+
+    @cached_property
+    def sim(self) -> SimulationParams:
+        """The parameters the rep was built with, parsed from ``report.yaml``'s ``inputs.parameters``."""
+        from simace.simulation.params import SimulationParams
+
+        return SimulationParams.from_mapping(self.report["inputs"]["parameters"])
 
     @cached_property
     def mating_log(self) -> list[dict[str, Any]]:
@@ -99,14 +106,15 @@ class CalibratedTest:
     the verdict across reps from those sections; with fewer than
     ``min_reps`` reps the verdict is ``insufficient``. ``cell_names`` lists
     every cell the test can report, in order: ``simace gather`` gives each a
-    z column, so every row carries every column. A test with ``own_page``
-    has its own atlas page; the others share the calibrated-tests page.
+    z column, so every row carries every column; it is empty for a test
+    whose cells have no z. A test with ``own_page`` has its own atlas page;
+    the other tests with a z share the calibrated-tests page.
     """
 
     name: str
     description: str
     per_rep: Callable[[RepInputs], dict[str, Any]]
-    rule: ZCalibration
+    rule: ZCalibration | SeCalibration
     min_reps: int
     cell_names: Sequence[str]
     own_page: bool = False
@@ -139,11 +147,13 @@ def summarize(cells: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
 
     ``z_bound = Φ⁻¹(1 − FAMILYWISE_ALPHA/(2K))`` over the ``K`` scored cells,
     which a correct rep exceeds with probability about ``FAMILYWISE_ALPHA``;
-    both are None with nothing scored.
+    both are None when no scored cell has a z (nothing scored, or
+    cells of a test of an SE alone).
     """
-    abs_z = [abs(cell["z"]) for cell in cells.values() if cell["status"] == "scored"]
+    scored = [cell for cell in cells.values() if cell["status"] == "scored"]
+    abs_z = [abs(cell["z"]) for cell in scored if "z" in cell]
     return {
-        "n_scored": len(abs_z),
+        "n_scored": len(scored),
         "max_abs_z": max(abs_z) if abs_z else None,
         "z_bound": NormalDist().inv_cdf(1 - FAMILYWISE_ALPHA / (2 * len(abs_z))) if abs_z else None,
     }

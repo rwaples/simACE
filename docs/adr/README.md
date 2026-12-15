@@ -36,6 +36,7 @@ earlier one's Status section says so and points forward.
 | [0034](0034-parameter-records.md) | Scenario parameters are parsed once per boundary into typed records | accepted, implemented 2026-11-15 |
 | [0035](0035-supported-platforms-and-reproducibility.md) | Three supported platforms, and what a seed promises across them | proposed 2026-12-09; amends 0018 |
 | [0036](0036-separate-repos-shared-rules.md) | The repos stay separate; pins, CI and the check list are stated once | proposed 2026-12-15 |
+| [0037](0037-clustered-tetrachoric-se-and-its-calibrated-test.md) | Pairwise tetrachoric sections take pg-phenotype's clustered SE, tested across reps | proposed 2026-12-16; amends 0028 |
 
 Retired numbers: 0003, 0006, 0007 (report lineage folded into 0008); 0004
 (Claude Code subagent housekeeping, not an architecture decision); 0013 (ty

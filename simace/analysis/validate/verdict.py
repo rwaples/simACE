@@ -25,6 +25,7 @@ __all__ = [
     "SCHEMA",
     "VERDICT_ALPHA",
     "Entry",
+    "SeCalibration",
     "Verdict",
     "ZCalibration",
     "applicable_reps",
@@ -154,7 +155,43 @@ class Insufficient:
         return None, {"insufficient": self.reason}
 
 
-Statistic = MeanZ | SdZ | RepsOverBound | Coverage | Insufficient
+@dataclass(frozen=True)
+class SpreadOverSe:
+    """Estimates spread across reps as their reported SEs say.
+
+    Each group is one scenario's reps of a cell: its estimates and their
+    SEs. A group's ratio is the variance of its estimates (ddof 1) over the
+    mean of its squared SEs. The statistic is ``T = Σ (n_group − 1) · ratio``
+    on ``Σ (n_group − 1)`` degrees of freedom, and passes within the ``χ²``
+    quantiles at ``α/2`` and ``1 − α/2``. The record gives ``√(T/df)``, the
+    SD of the estimates over their root-mean-square SE, and the interval on
+    that scale: above 1, the SEs are too small.
+
+    The squared SEs are averaged before the division. Dividing each rep's
+    deviation by its own SE instead inflates the statistic when the SE
+    itself varies between reps (ADR 0037).
+    """
+
+    groups: tuple[tuple[np.ndarray, np.ndarray], ...]
+    counted: ClassVar[bool] = True
+
+    def decide(self, alpha: float) -> tuple[bool, dict[str, Any]]:
+        n = sum(len(estimate) for estimate, _ in self.groups)
+        df = n - len(self.groups)
+        if df < 1:
+            return False, {"n": n, "sd": None, "lo": None, "hi": None, "passed": False}
+        total = sum(
+            (len(estimate) - 1) * float(estimate.var(ddof=1) / np.mean(se**2))
+            for estimate, se in self.groups
+            if len(estimate) > 1
+        )
+        lo, hi = stats.chi2.ppf([alpha / 2, 1 - alpha / 2], df)
+        passed = bool(lo <= total <= hi)
+        record = {"n": n, "sd": math.sqrt(total / df), "lo": math.sqrt(lo / df), "hi": math.sqrt(hi / df)}
+        return passed, {**record, "passed": passed}
+
+
+Statistic = MeanZ | SdZ | SpreadOverSe | RepsOverBound | Coverage | Insufficient
 
 
 @dataclass(frozen=True)
@@ -252,6 +289,62 @@ class ZCalibration:
             z = np.concatenate(parts)
             yield Entry(("cells", cell, "mean_z"), MeanZ(z))
             yield Entry(("cells", cell, "sd_z"), SdZ(z))
+
+
+def _scored_estimates(sections: Sequence[Section], cell: str) -> tuple[np.ndarray, np.ndarray]:
+    found = (section["cells"].get(cell) for section in sections)
+    scored = [(c["observed"], c["se"]) for c in found if c is not None and c["status"] == "scored"]
+    estimate, se = np.array(scored, dtype=np.float64).reshape(-1, 2).T
+    return estimate, se
+
+
+@dataclass(frozen=True)
+class SeCalibration:
+    """A cell's estimates spread across a scenario's reps as their SEs say (:class:`SpreadOverSe`).
+
+    The cells have an estimate and an SE and no expected value. Per
+    scenario, for every cell that applies in at least ``min_cell_reps`` reps:
+    coverage over those reps, then the spread test over the reps that scored
+    it. A cell that applies in fewer reps is left out: a cell applies by a
+    sample quantity near its threshold, so it can apply in a handful of reps.
+    Pooled over scenarios: the spread test of every cell, each scenario's
+    reps about their own mean and over their own SEs. The record sits under
+    ``sd_z``, as :class:`ZCalibration`'s SD test does. A scenario whose reps
+    all mark the test ``not_applicable`` leaves the family.
+    """
+
+    min_cell_reps: int
+    min_coverage: float = 0.95
+
+    def _tested(self, sections: Sequence[Section]) -> Iterator[tuple[str, int, np.ndarray, np.ndarray]]:
+        for cell in _cell_names(sections):
+            if (applicable := applicable_reps(sections, cell)) >= self.min_cell_reps:
+                yield (cell, applicable, *_scored_estimates(sections, cell))
+
+    def scenario(self, sections: Sequence[Section]) -> Iterator[Entry]:
+        """The statistics over one scenario's reps.
+
+        None when every rep marks the test ``not_applicable``; insufficient
+        when no cell applies in enough reps otherwise.
+        """
+        if all("not_applicable" in s for s in sections):
+            return
+        tested = list(self._tested(sections))
+        if not tested:
+            yield Entry((), Insufficient(f"no cell applies in {self.min_cell_reps} rep(s)"))
+        for cell, applicable, estimate, se in tested:
+            yield Entry(("cells", cell, "coverage"), Coverage(len(estimate), applicable, self.min_coverage))
+            yield Entry(("cells", cell, "sd_z"), SpreadOverSe(((estimate, se),)))
+
+    def pooled(self, by_scenario: Sequence[Sequence[Section]]) -> Iterator[Entry]:
+        """The statistics over every scenario's reps, pooled per cell about each scenario's mean."""
+        cells: dict[str, list[tuple[np.ndarray, np.ndarray]]] = {}
+        for sections in by_scenario:
+            for cell, _, estimate, se in self._tested(sections):
+                if len(estimate) > 1:
+                    cells.setdefault(cell, []).append((estimate, se))
+        for cell, groups in cells.items():
+            yield Entry(("cells", cell, "sd_z"), SpreadOverSe(tuple(groups)))
 
 
 def scenario_family(

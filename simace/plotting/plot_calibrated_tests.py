@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 #: The tests this page draws: every registered test without a page of its own.
-PAGE_TESTS = tuple(name for name, test in ON_DEMAND_CHECKS.items() if not test.own_page)
+PAGE_TESTS = tuple(name for name, test in ON_DEMAND_CHECKS.items() if not test.own_page and test.cell_names)
 
 _COLOR_POINT = "#4477AA"
 #: Height of one line of the 9 pt verdict note, in inches.

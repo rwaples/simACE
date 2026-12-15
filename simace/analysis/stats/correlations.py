@@ -1,10 +1,11 @@
 """Pairwise relationship correlations, parent-offspring regressions, and h² estimators.
 
 Covers liability/affected pair correlations, tetrachoric correlations across pair
-types (overall, by generation, by sex, cross-trait), midparent-offspring
+types from their 2×2 tables (overall and cross-trait), midparent-offspring
 regressions (overall, by sex, on affected status), the closed-form observed-scale
 h² estimators derived from those correlations, and the mate-pair correlation
-matrix.
+matrix. Analyze's tetrachoric sections, with their clustered SE, come from
+:mod:`.pair_tetrachoric`.
 
 The pair statistics read a :class:`~pedigree_graph.RelationshipMoments` table
 from :func:`~simace.analysis.stats.moments.relationship_moments_for` (ADR
@@ -28,7 +29,7 @@ from simace.analysis.midparent import midparent_offspring, stratum_line
 from simace.core.numerics import finite_or_none
 from simace.core.relationships import SEX_LEVELS
 
-from .moments import Stratum, select_levels
+from .moments import Stratum
 from .naive_h2 import NaiveH2, naive_h2
 from .tetrachoric import tetrachoric_corr_se, tetrachoric_from_table
 
@@ -44,7 +45,8 @@ if TYPE_CHECKING:
 
     type _Frame = pd.DataFrame | pl.DataFrame
 
-_MIN_PAIRS = 10
+#: Fewer pairs than this in a category give no estimate.
+MIN_PAIRS = 10
 _PO_NULL = {"r": None, "r2": None, "slope": None, "intercept": None, "stderr": None, "n_pairs": 0}
 
 
@@ -54,29 +56,13 @@ def report_generations(df: _Frame) -> list[int]:
     return list(range(max(1, max_gen - 2), max_gen + 1))
 
 
-def _tetrachoric_entry(table: np.ndarray, n_pairs: int, liability_r: float | None = None) -> dict[str, Any]:
-    """``{r, se, n_pairs[, liability_r]}`` for one category's 2×2 *table*; ``None`` values below ten pairs."""
+def _tetrachoric_entry(table: np.ndarray, n_pairs: int) -> dict[str, Any]:
+    """``{r, se, n_pairs}`` for one category's 2×2 *table*; ``None`` values below ten pairs."""
     entry: dict[str, Any] = {"r": None, "se": None, "n_pairs": int(n_pairs)}
-    if n_pairs >= _MIN_PAIRS:
+    if n_pairs >= MIN_PAIRS:
         r, se = tetrachoric_from_table(int(table[1, 1]), int(table[1, 0]), int(table[0, 1]), int(table[0, 0]))
         entry["r"], entry["se"] = finite_or_none(r), finite_or_none(se)
-    if liability_r is not None:
-        entry["liability_r"] = float(liability_r) if n_pairs >= _MIN_PAIRS else None
     return entry
-
-
-def _stratified_tetrachoric(moments: RelationshipMoments) -> dict[str, Any]:
-    """Per-trait, per-category ``{r, se, n_pairs, liability_r}`` of one selection."""
-    stratum = Stratum(moments)
-    n_pairs = stratum.n_pairs
-    result: dict[str, Any] = {}
-    for trait_num in (1, 2):
-        table = stratum.affection_table(trait_num)
-        liability_r = stratum.liability_r(trait_num)
-        result[f"trait{trait_num}"] = {
-            ptype: _tetrachoric_entry(table[i], n_pairs[i], liability_r[i]) for ptype, i in stratum.report_positions()
-        }
-    return result
 
 
 def compute_liability_correlations(*, moments: RelationshipMoments) -> dict[str, Any]:
@@ -95,7 +81,7 @@ def compute_liability_correlations(*, moments: RelationshipMoments) -> dict[str,
     for trait_num in (1, 2):
         r = stratum.liability_r(trait_num)
         result[f"trait{trait_num}"] = {
-            ptype: float(r[i]) if n_pairs[i] >= _MIN_PAIRS else None for ptype, i in stratum.report_positions()
+            ptype: float(r[i]) if n_pairs[i] >= MIN_PAIRS else None for ptype, i in stratum.report_positions()
         }
     return result
 
@@ -130,13 +116,18 @@ def compute_affected_correlations(*, moments: RelationshipMoments) -> dict[str, 
     for trait_num in (1, 2):
         table = stratum.affection_table(trait_num)
         result[f"trait{trait_num}"] = {
-            ptype: _phi(table[i]) if n_pairs[i] >= _MIN_PAIRS else None for ptype, i in stratum.report_positions()
+            ptype: _phi(table[i]) if n_pairs[i] >= MIN_PAIRS else None for ptype, i in stratum.report_positions()
         }
     return result
 
 
 def compute_tetrachoric(*, moments: RelationshipMoments) -> dict[str, Any]:
-    """Compute tetrachoric correlations per pair type and trait.
+    """Compute tetrachoric correlations per pair type and trait from the pairs' 2×2 tables.
+
+    Each pair enters once and counts as independent, so ``se`` ignores the
+    people that pairs share. Analyze reports
+    :func:`~simace.analysis.stats.pair_tetrachoric.compute_pair_tetrachoric`,
+    whose SE is clustered; fitACE's observed-binary stats read this one.
 
     Args:
         moments: Relationship moments of the sample.
@@ -156,50 +147,22 @@ def compute_tetrachoric(*, moments: RelationshipMoments) -> dict[str, Any]:
     return result
 
 
-def compute_tetrachoric_by_generation(df: _Frame, *, moments: RelationshipMoments) -> dict[str, Any]:
-    """Compute tetrachoric correlations stratified by generation.
+def same_person_tetrachoric(df: _Frame) -> dict[str, Any]:
+    """The within-person tetrachoric correlation of trait 1 and trait 2, overall and per report generation.
 
-    A pair belongs to the generation of its first member. The moments are
-    role-oriented, so for the parent-offspring types (``MO``, ``FO``) that is
-    the offspring, and for the symmetric types both members share a generation
-    except across a skipped-generation pedigree. Only the last three
-    generations are reported.
-
-    Args:
-        df: Phenotype DataFrame with a ``generation`` column; without one the
-            result is empty.
-        moments: Relationship moments of the sample.
-
-    Returns:
-        Dict keyed by ``gen{N}``, each containing per-trait per-pair-type
-        ``{r, se, n_pairs, liability_r}``.
-    """
-    if "generation" not in df.columns:
-        return {}
-    return {
-        f"gen{gen}": _stratified_tetrachoric(select_levels(moments, first_generation=gen))
-        for gen in report_generations(df)
-    }
-
-
-def compute_cross_trait_tetrachoric(df: _Frame, *, moments: RelationshipMoments) -> dict[str, Any]:
-    """Compute cross-trait tetrachoric correlations (trait 1 vs trait 2).
-
-    Includes same-person, same-person-by-generation, and cross-person
-    (across relationship pair types) correlations.
+    One row per person, so the every-row sandwich SE applies as it is.
 
     Args:
         df: Phenotype DataFrame with binary affection columns for both traits.
-        moments: Relationship moments of the sample.
 
     Returns:
-        Dict with keys ``same_person``, ``same_person_by_generation``,
-        and ``cross_person``.
+        ``same_person`` as ``{r, se, n}`` and ``same_person_by_generation``
+        keyed by ``gen{N}`` (empty without a ``generation`` column; ``None``
+        values below 50 rows).
     """
     a1 = df["affected1"].to_numpy().astype(bool)
     a2 = df["affected2"].to_numpy().astype(bool)
     r_sp, se_sp = tetrachoric_corr_se(a1, a2)
-    result: dict[str, Any] = {"same_person": {"r": finite_or_none(r_sp), "se": finite_or_none(se_sp), "n": len(df)}}
     by_gen: dict[str, Any] = {}
     if "generation" in df.columns:
         gen_arr = df["generation"].to_numpy()
@@ -211,25 +174,36 @@ def compute_cross_trait_tetrachoric(df: _Frame, *, moments: RelationshipMoments)
                 continue
             r_g, se_g = tetrachoric_corr_se(a1[mask], a2[mask])
             by_gen[f"gen{gen}"] = {"r": finite_or_none(r_g), "se": finite_or_none(se_g), "n": n_g}
-    result["same_person_by_generation"] = by_gen
+    return {
+        "same_person": {"r": finite_or_none(r_sp), "se": finite_or_none(se_sp), "n": len(df)},
+        "same_person_by_generation": by_gen,
+    }
+
+
+def compute_cross_trait_tetrachoric(df: _Frame, *, moments: RelationshipMoments) -> dict[str, Any]:
+    """Compute cross-trait tetrachoric correlations (trait 1 vs trait 2) from the pairs' 2×2 tables.
+
+    Includes same-person, same-person-by-generation, and cross-person
+    (across relationship pair types) correlations. Each cross-person pair
+    enters once, the first member's trait 1 against the second's trait 2,
+    and counts as independent; Analyze reports
+    :func:`~simace.analysis.stats.pair_tetrachoric.compute_pair_tetrachoric`
+    instead, and fitACE's observed-binary stats read this one.
+
+    Args:
+        df: Phenotype DataFrame with binary affection columns for both traits.
+        moments: Relationship moments of the sample.
+
+    Returns:
+        Dict with keys ``same_person``, ``same_person_by_generation``,
+        and ``cross_person``.
+    """
     stratum = Stratum(moments)
     n_pairs = stratum.n_pairs
     table = stratum.affection_table(1, 2)
-    result["cross_person"] = {
-        ptype: _tetrachoric_entry(table[i], n_pairs[i]) for ptype, i in stratum.report_positions()
-    }
-    return result
-
-
-def compute_tetrachoric_by_sex(*, moments: RelationshipMoments) -> dict[str, Any]:
-    """Compute tetrachoric correlations for same-sex pairs only (FF and MM).
-
-    Returns dict keyed by "female"/"male", each containing per-trait
-    per-pair-type {r, se, n_pairs, liability_r}.
-    """
     return {
-        sex_label: _stratified_tetrachoric(select_levels(moments, first_sex=sex_val, second_sex=sex_val))
-        for sex_val, sex_label in SEX_LEVELS
+        **same_person_tetrachoric(df),
+        "cross_person": {ptype: _tetrachoric_entry(table[i], n_pairs[i]) for ptype, i in stratum.report_positions()},
     }
 
 
@@ -241,7 +215,7 @@ def _po_entry(fit: Fit | None) -> dict[str, Any]:
     """
     if fit is None:
         return dict(_PO_NULL)
-    if fit.n < _MIN_PAIRS or fit.slope is None:
+    if fit.n < MIN_PAIRS or fit.slope is None:
         return {**_PO_NULL, "n_pairs": fit.n}
     return {
         "r": fit.r,

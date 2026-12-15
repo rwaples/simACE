@@ -64,6 +64,10 @@ def headline(verdict: dict[str, Any]) -> list[str]:
     return lines
 
 
+#: More cells than this in a panel get small upright tick labels.
+_CROWDED_CELLS = 30
+
+
 def _by_test(verdict: dict[str, Any]) -> dict[str, dict[str, dict[str, Any]]]:
     """Per test, the records of each series with cells: each scenario in file order, then the pooled.
 
@@ -113,8 +117,15 @@ def _cell_panel(
             ax.vlines(x, *interval(record), color=color, linewidth=2.5, alpha=0.35, zorder=2)
             _mark(ax, x, record[value], color, marker, record["passed"])
     ax.axhline(reference, color="0.6", linewidth=0.8, zorder=1)
-    ax.set_xticks(range(len(cells)), cells, rotation=30, ha="right", fontsize=8)
+    crowded = len(cells) > _CROWDED_CELLS
+    ax.set_xticks(range(len(cells)), cells, rotation=90 if crowded else 30, ha="center" if crowded else "right")
+    ax.tick_params(axis="x", labelsize=5 if crowded else 8)
     ax.set_xlim(-0.6, len(cells) - 0.4)
+
+
+def _has(series: dict[str, dict[str, Any]], statistic: str) -> bool:
+    """Whether any cell of any series has a record of *statistic*."""
+    return any(statistic in record for node in series.values() for record in node["cells"].values())
 
 
 def _tail_panel(ax: Axes, series: dict[str, dict[str, Any]]) -> None:
@@ -167,18 +178,29 @@ def plot_verdict(verdict: dict[str, Any] | None, out: Path, ext: str = "png") ->
         save_placeholder_plot(path, "\n".join(lines), figsize=(10, 3))
         return
 
-    fig = plt.figure(figsize=(10, 7.4 * len(by_test)))
-    grid = fig.add_gridspec(3 * len(by_test), 2, height_ratios=[1, 1, 0.8] * len(by_test), width_ratios=[1, 1])
-    for t, (test, series) in enumerate(by_test.items()):
-        mean_ax = fig.add_subplot(grid[3 * t, :])
-        _cell_panel(mean_ax, series, "mean_z", "mean", lambda r: (-r["bound"], r["bound"]), 0.0)
-        mean_ax.set_ylabel("Mean z")
-        mean_ax.set_title(f"{test}: mean z across replicates, per cell", fontsize=9)
-        sd_ax = fig.add_subplot(grid[3 * t + 1, :])
-        _cell_panel(sd_ax, series, "sd_z", "sd", lambda r: (r["lo"], r["hi"]), 1.0)
-        sd_ax.set_ylabel("SD of z")
-        sd_ax.set_title(f"{test}: SD of z across replicates, per cell", fontsize=9)
-        _tail_panel(fig.add_subplot(grid[3 * t + 2, 0]), series)
-        _legend(fig.add_subplot(grid[3 * t + 2, 1]), series)
+    # A test gets the panels it has records for: a test of an SE has no mean z and no per-rep bound (ADR 0037).
+    panels = [
+        (test, series, kind, height)
+        for test, series in by_test.items()
+        for kind, height in (("mean_z", 1), ("sd_z", 1), ("tail", 0.8))
+        if kind == "tail" or _has(series, kind)
+    ]
+    fig = plt.figure(figsize=(10, sum(2.64 * height for *_, height in panels)))
+    grid = fig.add_gridspec(len(panels), 2, height_ratios=[height for *_, height in panels], width_ratios=[1, 1])
+    for row, (test, series, kind, _) in enumerate(panels):
+        if kind == "mean_z":
+            ax = fig.add_subplot(grid[row, :])
+            _cell_panel(ax, series, "mean_z", "mean", lambda r: (-r["bound"], r["bound"]), 0.0)
+            ax.set_ylabel("Mean z")
+            ax.set_title(f"{test}: mean z across replicates, per cell", fontsize=9)
+        elif kind == "sd_z":
+            ax = fig.add_subplot(grid[row, :])
+            _cell_panel(ax, series, "sd_z", "sd", lambda r: (r["lo"], r["hi"]), 1.0)
+            ax.set_ylabel("SD of z")
+            ax.set_title(f"{test}: SD of z across replicates, per cell", fontsize=9)
+        else:
+            if any("reps_over_bound" in node for node in series.values()):
+                _tail_panel(fig.add_subplot(grid[row, 0]), series)
+            _legend(fig.add_subplot(grid[row, 1]), series)
     fig.suptitle("\n".join(lines), fontsize=10)
     finalize_plot(path)

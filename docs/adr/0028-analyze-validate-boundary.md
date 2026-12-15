@@ -11,7 +11,10 @@ sibling and half-sib checks, which test residuals instead, and by
 generation 0 with a household-cluster SE, and by
 [ADR 0031](0031-mate-correlation-calibrated-test.md) for the
 `assortative_mating.mate_corr_*` checks, which become the per-generation
-`mate_correlation` calibrated test. Amends
+`mate_correlation` calibrated test, and by
+[ADR 0037](0037-clustered-tetrachoric-se-and-its-calibrated-test.md)
+(proposed) for the tetrachoric SE calibration, which gets a per-rep step
+and its own rule across reps. Amends
 [ADR 0027](0027-onset-tau-check.md) §1 and §8: onset τ keeps its cells, target
 and SE, but its per-rep pass/fail gives way to a verdict across reps. Amends
 [ADR 0008](0008-curated-analyze-report.md): the name `validation.yaml`, retired

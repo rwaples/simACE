@@ -23,7 +23,8 @@ from .mate_correlation import run_mate_correlation
 from .onset_tau import CELL_NAMES as ONSET_TAU_CELLS
 from .onset_tau import run_onset_tau
 from .schema_file import load_schemad
-from .verdict import ZCalibration
+from .tetrachoric_se import run_tetrachoric_se
+from .verdict import SeCalibration, ZCalibration
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -86,6 +87,14 @@ ON_DEMAND_CHECKS: dict[str, CalibratedTest] = {
             min_reps=20,
             cell_names=MATE_CORRELATION_CELLS,
             own_page=True,
+        ),
+        CalibratedTest(
+            "tetrachoric_se",
+            "pairwise tetrachoric r across reps against its clustered SE, from report.yaml (ADR 0037)",
+            run_tetrachoric_se,
+            SeCalibration(min_cell_reps=20),
+            min_reps=20,
+            cell_names=(),
         ),
     )
 }

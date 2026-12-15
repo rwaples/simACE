@@ -34,8 +34,6 @@ from simace.analysis.stats import (
     compute_person_years,
     compute_regression,
     compute_tetrachoric,
-    compute_tetrachoric_by_generation,
-    compute_tetrachoric_by_sex,
 )
 from simace.analysis.stats.incidence import _aalen_johansen
 from tests.analysis.moments_oracle import moments_from_pairs
@@ -1067,11 +1065,11 @@ class TestComputeTetrachoric:
 
 
 # ===================================================================
-# Tests for compute_tetrachoric_by_generation
+# Tests for the moments' generation stratum
 # ===================================================================
 
 
-class TestComputeTetrachoricByGeneration:
+class TestGenerationStratum:
     def test_parent_offspring_cells_are_offspring_first(self, extracted_moments):
         # The generation stratum selects on the first member, so the junior
         # member has to be first for "pairs in generation g" to mean the
@@ -1081,18 +1079,6 @@ class TestComputeTetrachoricByGeneration:
             founders_first = extracted_moments.select(category=code, first_generation=founder_generation)
             assert int(founders_first.counts.sum()) == 0
             assert int(extracted_moments.select(category=code).counts.sum()) > 0
-
-    def test_structure(self, phenotyped_df, extracted_moments):
-        result = compute_tetrachoric_by_generation(phenotyped_df, moments=extracted_moments)
-        assert len(result) > 0
-        for gen_key, gen_data in result.items():
-            assert gen_key.startswith("gen")
-            assert "trait1" in gen_data
-            assert "trait2" in gen_data
-
-    def test_missing_generation_returns_empty(self):
-        df = pl.DataFrame({"affected1": [True], "affected2": [False], "liability1": [1.0], "liability2": [1.0]})
-        assert compute_tetrachoric_by_generation(df, moments=moments_from_pairs(df, {})) == {}
 
 
 # ===================================================================
@@ -1167,21 +1153,6 @@ class TestComputeParentOffspringCorr:
                     assert entry["stderr"] == pytest.approx(ref.stderr, rel=1e-10)
                     compared += 1
         assert compared >= 8
-
-
-# ===================================================================
-# Tests for compute_tetrachoric_by_sex
-# ===================================================================
-
-
-class TestComputeTetrachoricBySex:
-    def test_structure(self, phenotyped_df, extracted_moments):
-        result = compute_tetrachoric_by_sex(moments=extracted_moments)
-        assert "female" in result
-        assert "male" in result
-        for sex in ["female", "male"]:
-            assert "trait1" in result[sex]
-            assert "trait2" in result[sex]
 
 
 # ===================================================================

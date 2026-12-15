@@ -17,8 +17,6 @@ from pedigree_graph import PedigreeGraph
 from simace.analysis.stats.correlations import (
     compute_liability_correlations,
     compute_tetrachoric,
-    compute_tetrachoric_by_generation,
-    compute_tetrachoric_by_sex,
 )
 from simace.analysis.stats.moments import Stratum, relationship_moments_for
 from simace.analysis.stats.tetrachoric import tetrachoric_corr_se
@@ -101,7 +99,6 @@ class TestGenerationLevels:
         frame = chain_pedigree([1, 2, 3], with_generation=False)
         moments = _moments(frame)
         assert _first_generation_levels(moments) == [0]
-        assert compute_tetrachoric_by_generation(frame, moments=moments) == {}
         stratum = Stratum(moments)
         pairs = _pairs(frame)
         for code in RELATIONSHIP_TYPES:
@@ -146,7 +143,7 @@ def thirty_six_generations():
 
 
 class TestReportSelectionsAgainstPairs:
-    """The report's strata reproduce a pair-list computation on the same engine."""
+    """The moments reproduce a pair-list computation on the same engine."""
 
     def _oracle(self, frame, pairs, mask_of):
         affected = {t: frame[f"affected{t}"].to_numpy() for t in (1, 2)}
@@ -165,40 +162,6 @@ class TestReportSelectionsAgainstPairs:
                     entry["liability_r"] = float(np.corrcoef(liability[t][i1], liability[t][i2])[0, 1])
                 out[f"trait{t}"][code] = entry
         return out
-
-    @staticmethod
-    def _assert_close(got, want):
-        assert got.keys() == want.keys()
-        for trait in got:
-            for code in RELATIONSHIP_TYPES:
-                g, w = got[trait][code], want[trait][code]
-                assert g["n_pairs"] == w["n_pairs"], (trait, code)
-                for key in ("r", "se", "liability_r"):
-                    if w[key] is None:
-                        assert g[key] is None, (trait, code, key)
-                    else:
-                        assert g[key] == pytest.approx(w[key], abs=1e-10), (trait, code, key)
-
-    def test_by_generation_uses_the_last_three(self, six_generations):
-        frame = six_generations
-        moments = _moments(frame)
-        pairs = _pairs(frame)
-        gen = frame["generation"].to_numpy()
-        got = compute_tetrachoric_by_generation(frame, moments=moments)
-        assert list(got) == ["gen4", "gen5", "gen6"]
-        for g in (4, 5, 6):
-            self._assert_close(got[f"gen{g}"], self._oracle(frame, pairs, lambda i1, i2, g=g: gen[i1] == g))
-
-    def test_by_sex_reads_both_members(self, six_generations):
-        frame = six_generations
-        moments = _moments(frame)
-        pairs = _pairs(frame)
-        sex = frame["sex"].to_numpy()
-        got = compute_tetrachoric_by_sex(moments=moments)
-        for value, label in ((0, "female"), (1, "male")):
-            self._assert_close(
-                got[label], self._oracle(frame, pairs, lambda i1, i2, v=value: (sex[i1] == v) & (sex[i2] == v))
-            )
 
     def test_overall(self, six_generations):
         frame = six_generations
@@ -242,8 +205,3 @@ class TestThirtySixGenerations:
             for code in ("MO", "FS", "1C"):
                 want = int((gen[pairs[code].first_rows] == g).sum())
                 assert int(per_gen.n_pairs[per_gen.index(code)]) == want
-
-    def test_report_selection_is_the_last_three(self, thirty_six_generations):
-        frame = thirty_six_generations
-        got = compute_tetrachoric_by_generation(frame, moments=_moments(frame))
-        assert list(got) == ["gen34", "gen35", "gen36"]

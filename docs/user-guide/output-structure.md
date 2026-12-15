@@ -223,13 +223,16 @@ ADR 0028 has one, so rerun `simace validate` on those replicates.
 | `checks.total_variance` | Var(A + C + E) over recorded generation 0 ([Methods, Recorded generation 0](../concepts/methods.md#recorded-generation-0)), scoped to `recorded_generation_0`. `cells.trait{t}_total` holds the ddof-0 variance (`observed`), A + C + E at burn-in (`expected`), the household-cluster SE on the relative scale (`se`, with `se_observed` before scaling), `n_rows` and `n_households`. `summary` as above |
 | `checks.cross_trait_rC` | r(C1, C2) over recorded generation 0, scoped to `recorded_generation_0`. `cells.rC` holds the correlation, `expected` rC, its household-cluster SE, `n_rows` and `n_households`. `summary` as above |
 | `checks.mate_correlation` | Mate correlations per parents' generation g ([Methods, Mate correlation](../concepts/methods.md#mate-correlation)), scoped to `mating_pairs_by_parents_generation`. `cells.g{g}_liability1` and `g{g}_liability2`, plus `g{g}_cross_12` and `g{g}_cross_21` where both traits assort, hold the Pearson correlation over the generation's Mating Pairs (`observed`), the iteration's target (`expected`), its iid sandwich SE and `n_pairs`; where both traits assort also `M_hat`, `p_hat` and `se_iid`, the SE before the finite-population factor √(1 − `p_hat`). `summary` as above |
+| `checks.tetrachoric_se` | The pairwise tetrachoric correlations and their clustered SEs ([Methods, Tetrachoric SE](../concepts/methods.md#tetrachoric-se)), copied from the replicate's `report.yaml` and scoped to the analysis sample. `cells` holds one cell per relationship type `{code}`: `trait{t}_{code}` (`tetrachoric`), `gen{g}_trait{t}_{code}` (`tetrachoric_by_generation`), `{sex}_trait{t}_{code}` (`tetrachoric_by_sex`) and `cross_{code}` (`cross_trait_tetrachoric.cross_person`). A scored cell has `observed` (r), `se`, `n_pairs` and `expected_concordant`, and no `expected` or `z`. `summary` holds `n_scored`; its `max_abs_z` and `z_bound` are empty |
 
 A cell's `status` is `scored`, with `observed`, `expected`, `se` and
 `z = (observed − expected) / se`; `information`, with its `reason`, when it
 cannot be scored (it counts against the verdict's coverage); or
 `not_applicable`, with its `reason`, when its quantity is degenerate in the
 replicate, such as a residual with zero variance (it is left out of
-coverage). A whole check is `not_applicable`, with no cells, when the
+coverage). A `tetrachoric_se` cell is `not_applicable` with fewer than 5
+expected concordant affected pairs, and its scored cells have no
+`expected` or `z`: the test is of the SE. A whole check is `not_applicable`, with no cells, when the
 scenario gives it none: onset τ with no frailty trait, `mendelian_residual`
 with A configured 0 for both traits, `household_draw` with C, and
 `total_variance` and `cross_trait_rC` under any C transmission,
@@ -258,7 +261,7 @@ ignores a file without the `schema` block below, with a warning.
 | `folder`, `reps_by_scenario` | Folder file: the folder, and each scenario's first `seed` and `reps` |
 | `verdict` | `pass`, `fail`, or `insufficient`. A failed test outranks an insufficient one |
 | `n_tests`, `alpha_each` | The Bonferroni family: the number of tests, and each test's level, 0.05 / `n_tests` (empty with no test) |
-| `tests` | Scenario file: one entry per calibrated test. For each, `cells.{cell}` holds `coverage` (`scored`, `reps` where the cell applies, `share`), `mean_z` (`n`, `mean`, `bound`) and `sd_z` (`n`, `sd`, and the interval `lo`, `hi`), and `reps_over_bound` holds `reps`, `over_bound` and `allowed`. Each record has `passed`. A test that cannot be decided is `{insufficient: <reason>}` instead, such as fewer than its 20 replicates |
+| `tests` | Scenario file: one entry per calibrated test. For each, `cells.{cell}` holds `coverage` (`scored`, `reps` where the cell applies, `share`), `mean_z` (`n`, `mean`, `bound`) and `sd_z` (`n`, `sd`, and the interval `lo`, `hi`), and `reps_over_bound` holds `reps`, `over_bound` and `allowed`. `tetrachoric_se` has `coverage` and `sd_z` only: its z is (r − the scenario's mean r) / se, and it leaves out a cell that applies in fewer than 20 replicates. Each record has `passed`. A test that cannot be decided is `{insufficient: <reason>}` instead, such as fewer than its 20 replicates |
 | `scenarios.{scenario}` | Folder file: each scenario's `tests`, decided at the folder's `alpha_each` |
 | `pooled` | Folder file: each test over every scenario's replicates pooled per cell, `mean_z` and `sd_z` per cell. It is `{insufficient: <reason>}` when a scenario is below the test's replicate minimum or two scenarios' seed ranges overlap |
 
@@ -284,12 +287,12 @@ the file path. `simulate_seconds` and `simulate_max_rss_mb` come only from the
 `simulate` row of the replicate's `timing.tsv`; they do not describe the whole
 pipeline. Read the registry for the full list. Each calibrated test `{test}`
 (`onset_tau`, `mendelian_residual`, `household_draw`, `total_variance`,
-`cross_trait_rC`, `mate_correlation`) has columns from the
+`cross_trait_rC`, `mate_correlation`, `tetrachoric_se`) has columns from the
 replicate's [validation.yaml](#validationyaml), empty when it has none:
 `{test}_n_scored`, `{test}_max_abs_z`, `{test}_rep_bound` (its
 `summary.z_bound`), and one `{test}_z_{cell}` per cell the test can report,
 empty when the cell is not scored. `mate_correlation`'s cells stop at
-parents' generation 11.
+parents' generation 11. `tetrachoric_se` has no z columns.
 
 ## verdicts.tsv
 
