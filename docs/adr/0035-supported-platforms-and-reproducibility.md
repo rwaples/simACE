@@ -152,7 +152,22 @@ numerical precision and so on". This ADR takes the same position.
   simace by path and its lock records simace's dependency list, which gained
   `threadpoolctl` and wider Python, polars and pyarrow ranges.
   `external/simACE-validate` installs simace the same way and needs the same
-  after the merge. Every family manifest still locks `linux-64` only.
+  after the merge.
+- **Six family manifests lock the three platforms; six stay `linux-64`
+  only** (2026-12-15). pedigree-graph, pg-phenotype, pedsum, multimight,
+  formal-validate and pg-phenotype-validate hold one lock for the three.
+  Adding a platform to an existing lock leaves `linux-64` on its old pins
+  and solves the new platforms fresh, which gave them a newer rust, ruff,
+  pytest and numpy than `linux-64`; `pixi update` afterwards solves the
+  three together, and that is how these six are locked. The other six each
+  wait on a package with no build for a new platform: fitACE (`mkl`),
+  simACE-validate (`slim`), pedigree-graph-validate (`r-genlib`),
+  pedsum-validate (`r-pspline`) and nordic-geno-epimight (`r-jinjar`) on
+  `linux-aarch64`, and poo-validate (`regenie`) on `osx-arm64`. These are
+  the first package each solve stopped at, not a full list. On an ARM host
+  they run through an x86-64 pixi. In the six that moved, the suites ran on
+  `linux-aarch64` only: none was installed on `osx-arm64`, and none has CI
+  on a platform other than `linux-64`.
 - **The launcher tolerates a process that exits during a procfs read.** The
   read raises `ProcessLookupError`, not `FileNotFoundError`; the `/proc`
   poller hit it once in six runs on GenomeDK.
