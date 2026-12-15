@@ -277,10 +277,9 @@ def _covariance_ellipse_xy(
     cov = np.cov(x, y)
     mean_x, mean_y = float(x.mean()), float(y.mean())
     vals, vecs = np.linalg.eigh(cov)
-    # descending eigenvalues
-    order = vals.argsort()[::-1]
-    vals = vals[order]
-    vecs = vecs[:, order]
+    # eigh returns ascending eigenvalues; the ellipse wants the major axis first
+    vals = vals[::-1]
+    vecs = vecs[:, ::-1]
     angle = float(np.arctan2(vecs[1, 0], vecs[0, 0]))
     theta = np.linspace(0.0, 2.0 * np.pi, n_points)
     rx = n_std * float(np.sqrt(max(vals[0], 0.0)))

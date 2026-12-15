@@ -202,14 +202,14 @@ class AdultModel(PhenotypeModel):
                 n_grp = mask.sum()
                 if n_grp == 0:
                     continue
-                grp_order = np.argsort(t_raw[mask])
+                grp_order = np.argsort(t_raw[mask], kind="stable")
                 cip = (np.arange(1, n_grp + 1)) / (n_grp + 1)
                 is_case = cip < grp_prev
                 case_cip = cip[is_case]
                 case_age = logistic_cif_onset(case_cip, grp_prev, self.cip_x0, self.cip_k)
                 t[idx[grp_order[is_case]]] = case_age
         else:
-            order = np.argsort(t_raw)
+            order = np.argsort(t_raw, kind="stable")
             cip = (np.arange(1, n + 1)) / (n + 1)
             is_case = cip < prevalence
             case_cip = cip[is_case]
