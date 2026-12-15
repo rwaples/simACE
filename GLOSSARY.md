@@ -363,6 +363,10 @@ _Avoid_: "fitACE family" (excludes simACE by name), submodule set.
 The single SemVer (`vMAJOR.MINOR.PATCH`) every Lockstep family repo carries. Identical across repos at a tagged release; between releases each repo's dev build diverges only by its setuptools-scm commit-distance suffix.
 _Avoid_: "the simACE version" / "the fitACE version" (under lockstep there is no per-repo version), build number.
 
+**Shared pins**:
+The minor series of each development tool (Python, Rust, ruff, pytest, numpy) that every checkout in the working tree resolves, the Lockstep family and the independently versioned repos alike. A checkout that must differ is a named exception with a reason. Distinct from the Family version, which versions the code, and from the Family floor, which bounds what a package accepts.
+_Avoid_: "family pins" (the set is wider than the Lockstep family), tool versions (says nothing about being shared).
+
 **Family floor**:
 The single minimum compatible Family version — the source of truth in `fitace._deps` that fitACE core and the method sisters pin (`>=FLOOR,<0.(MINOR+1)`, one minor line) and runtime-guard. simACE is upstream of the floor and does not import it.
 _Avoid_: separate simACE / fitACE floors (collapsed into one under lockstep), version pin, minimum requirement.
