@@ -127,9 +127,9 @@ numerical precision and so on". This ADR takes the same position.
   pedigree only where a dedup query tied, which none of the five N = 200
   configs does; their digests did not move with it.
 - **What was checked.** The six golden digests agree on macOS ARM64, Linux
-  ARM64, and x86-64 under Rosetta (Nehalem kernel); the five N = 200 ones
-  also on GenomeDK (Zen kernel), before the dedup tie-break. Scaled to
-  N = 50,000, the six configs agree on the same three hosts. The
+  ARM64, x86-64 under Rosetta (Nehalem kernel), and x86-64 on GenomeDK
+  (Cooperlake kernel). Scaled to N = 50,000, the six configs agree on the
+  same four hosts. The
   three scenarios of `config/test.yaml`, run through analyze on Linux x86-64
   and ARM64, agree in all 260 parquet columns except `liability{t}` in one
   scenario, by at most 1.1e-15.

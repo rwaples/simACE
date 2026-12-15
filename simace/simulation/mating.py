@@ -491,8 +491,11 @@ def _slot_errors(
     return {name: float(np.mean(z[0, i] * z[1, j]) - r) for name, (i, j, r) in targets.items()}
 
 
-#: Neighbours a dedup query asks for first; doubled for a query whose ties fill them all.
+#: Neighbours a dedup query asks for first; doubled for a query whose candidates are all as near as the nearest.
 _DEDUP_NEIGHBOURS = 8
+#: Relative margin within which a k-d tree may rank two squared distances either way: thousands of
+#: times the rounding of one sum of two products, and far below any gap between unrelated liabilities.
+_TIE_SLACK = 1e-12
 
 
 def _nearest_lowest_row(tree: Any, points: np.ndarray, queries: np.ndarray) -> np.ndarray:
@@ -504,9 +507,11 @@ def _nearest_lowest_row(tree: Any, points: np.ndarray, queries: np.ndarray) -> n
     its leaf layout, which differs between scipy builds (issue #103). The
     lowest tied row does not. The tree only proposes candidates: distances
     are recomputed here, one product and one sum per element, so a tie is
-    the same tie on every platform. A query whose candidates all tie is
-    asked again for twice as many, until some candidate is farther or every
-    point has been seen.
+    the same tie on every platform. The tree ranks candidates with its own
+    arithmetic, which can differ from this in the last bit, so a nearest row
+    can be missing while every candidate is within ``_TIE_SLACK`` of the
+    nearest. Such a query is asked again for twice as many, until some
+    candidate is clearly farther or every point has been seen.
     """
     n = len(points)
     nearest = np.empty(len(queries), dtype=np.int64)
@@ -517,9 +522,9 @@ def _nearest_lowest_row(tree: Any, points: np.ndarray, queries: np.ndarray) -> n
         dx = points[rows, 0] - queries[todo, None, 0]
         dy = points[rows, 1] - queries[todo, None, 1]
         d2 = dx * dx + dy * dy
-        tied = d2 == d2.min(axis=1, keepdims=True)
-        nearest[todo] = np.where(tied, rows, n).min(axis=1)
-        todo = todo[tied.all(axis=1)]
+        least = d2.min(axis=1)
+        nearest[todo] = np.where(d2 == least[:, None], rows, n).min(axis=1)
+        todo = todo[d2.max(axis=1) <= least * (1.0 + _TIE_SLACK)]
         if k == n or len(todo) == 0:
             return nearest
         k = min(2 * k, n)

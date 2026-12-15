@@ -181,16 +181,27 @@ class _HighestTiedRowFirst:
     on every platform.
     """
 
+    #: Squared distances within this relative margin of a query's nearest rank as equal to it.
+    blur = 0.0
+
     def __init__(self, points):
         self.points = np.asarray(points, dtype=np.float64)
 
     def query(self, queries, k=1):
         d2 = ((np.asarray(queries)[:, None, :] - self.points[None, :, :]) ** 2).sum(axis=2)
+        least = d2.min(axis=1, keepdims=True)
+        d2 = np.where(d2 <= least * (1 + self.blur), least, d2)
         descending_row = np.broadcast_to(-np.arange(len(self.points)), d2.shape)
         rows = np.lexsort((descending_row, d2), axis=1)[:, :k]
         distances = np.sqrt(np.take_along_axis(d2, rows, axis=1))
         # Like scipy, one neighbour comes back without the neighbour axis.
         return (distances[:, 0], rows[:, 0]) if k == 1 else (distances, rows)
+
+
+class _NearTiesHighestRowFirst(_HighestTiedRowFirst):
+    """A tree whose arithmetic cannot tell a distance from one a few rounding steps longer."""
+
+    blur = 1e-13
 
 
 def _tied_points(rng, n):
@@ -201,22 +212,34 @@ def _tied_points(rng, n):
 class TestDedupTies:
     """The dedup partner among tied nearest rows is the lowest row, whatever order the tree returns (issue #103)."""
 
-    # 1 point, fewer than the first query's 8 neighbours, more than 8 copies of one point, and ties past 16.
-    @pytest.mark.parametrize("n", [1, 3, 40, 400])
+    # One point; every one of 3 points tied; a tie past the first ask of 8 neighbours; one past the second, of 16.
+    @pytest.mark.parametrize(("n", "least_tied"), [(1, 1), (3, 3), (40, 9), (400, 17)])
     @pytest.mark.parametrize("tree_class", [cKDTree, _HighestTiedRowFirst])
-    def test_nearest_lowest_row_is_the_first_minimum(self, n, tree_class):
+    def test_nearest_lowest_row_is_the_first_minimum(self, n, least_tied, tree_class):
         rng = np.random.default_rng(n)
         points = _tied_points(rng, n)
         # On the grid, and on its half steps, where up to four grid points are equally near.
         queries = rng.integers(0, 8, size=(50, 2)) / 2
         d2 = ((queries[:, None, :] - points[None, :, :]) ** 2).sum(axis=2)
-        assert (d2 == d2.min(axis=1, keepdims=True)).sum(axis=1).max() > min(n, 8) - 1, (
-            "no query ties past the first ask"
-        )
+        assert (d2 == d2.min(axis=1, keepdims=True)).sum(axis=1).max() >= least_tied, "the points tie too little"
 
         nearest = _nearest_lowest_row(tree_class(points), points, queries)
 
         np.testing.assert_array_equal(nearest, d2.argmin(axis=1))
+
+    def test_nearest_lowest_row_asks_again_when_the_tree_cannot_rank_the_candidates(self):
+        """Six rows at the nearest point, then five at one a rounding step farther, which this tree ranks first.
+
+        Its 8 candidates leave out rows 0 to 2, and not all 8 tie, so asking
+        again only on an exact tie would answer row 3.
+        """
+        farther = np.nextafter(1.0, 2.0)
+        points = np.array([[1.0, 0.0]] * 6 + [[farther, 0.0]] * 5)
+        queries = np.zeros((1, 2))
+        tree = _NearTiesHighestRowFirst(points)
+        assert sorted(tree.query(queries, k=8)[1][0]) == [3, 4, 5, 6, 7, 8, 9, 10]
+
+        assert _nearest_lowest_row(tree, points, queries).tolist() == [0]
 
     def test_dedup_gives_one_pairing_for_any_tie_order(self):
         rng = np.random.default_rng(103)
