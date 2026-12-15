@@ -7,7 +7,8 @@ hardcoding a list, so adding/removing an entry is a one-line edit in one place:
 - ``tools/typecheck_family.py`` -> ``python_repos()``  (the 13 ty/ruff/pytest check units)
 - ``tools/release.py``          -> ``lockstep_repos()`` (the 3 lockstep-tagged checkouts)
 - ``.agents/skills/repo-status/scripts/repo-status.sh``
-                                -> ``--subset status`` (the family + the -validate harnesses)
+                                -> ``--subset status`` (the family, the -validate harnesses,
+                                   and the companion checkouts)
 
 Since ADR 0017 (family monorepo) an entry is not necessarily its own git
 checkout: the method packages, the ``ace_iter_reml`` C++ source, and the
@@ -19,6 +20,8 @@ fitACE_epimight, pedigree-graph, pedsum, pg-phenotype.
 The four ``*-validate`` harness checkouts (:data:`VALIDATE`) sit outside
 :data:`FAMILY`: they are not packages, so the family subsets (python, lockstep,
 checkouts) and their consumers never see them. Only repo-status reports them.
+The same holds for the four :data:`COMPANIONS`, the other checkouts under
+``external/`` that carry a ``pixi.toml`` (ADR 0036 covers every manifest).
 
 Paths are relative to the simACE umbrella root (this file's grandparent), with
 ``"."`` for simACE itself.  ``TY_PIN`` is the one ``ty`` version every family
@@ -28,7 +31,7 @@ CLI (for the bash consumer):
     python tools/family_repos.py --subset all       # label|path per line
     python tools/family_repos.py --subset python
     python tools/family_repos.py --subset lockstep
-    python tools/family_repos.py --subset status    # all, then the -validate harnesses
+    python tools/family_repos.py --subset status    # all, the -validate harnesses, the companions
 """
 
 from __future__ import annotations
@@ -92,6 +95,15 @@ VALIDATE: tuple[Repo, ...] = (
     Repo("pg-phenotype-validate", "external/pg-phenotype-validate", python=True, lockstep=False, checkout=True),
 )
 
+#: The other checkouts with a pixi manifest. Not packages of the family and not
+#: harnesses of a family package. Reported by repo-status only.
+COMPANIONS: tuple[Repo, ...] = (
+    Repo("poo-validate", "external/poo-validate", python=True, lockstep=False, checkout=True),
+    Repo("formal-validate", "external/formal-validate", python=False, lockstep=False, checkout=True),
+    Repo("multimight", "external/multimight", python=True, lockstep=False, checkout=True),
+    Repo("nordic-geno-epimight", "external/nordic-geno-epimight", python=False, lockstep=False, checkout=True),
+)
+
 
 def all_repos() -> tuple[Repo, ...]:
     """Every family entry (14), in display order."""
@@ -114,8 +126,8 @@ def checkout_repos() -> tuple[Repo, ...]:
 
 
 def status_repos() -> tuple[Repo, ...]:
-    """What repo-status reports: every family entry, then the harnesses."""
-    return FAMILY + VALIDATE
+    """What repo-status reports: every family entry, the harnesses, the companions."""
+    return FAMILY + VALIDATE + COMPANIONS
 
 
 _SUBSETS = {
