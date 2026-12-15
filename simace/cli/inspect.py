@@ -37,12 +37,14 @@ _PEAK_COLUMNS = ("max_rss_mb", "tree_peak_mb")
 
 
 def _note(status: RepStatus) -> str:
-    """Why a rep is in its state: the changed keys with values, the missing outputs, or a different builder."""
+    """Why a rep is in its state: the changed keys with values, the missing outputs, a different builder or platform."""
     notes = [status.describe()] if status.reasons else []
     if status.simace_version not in (None, simace.__version__):
         notes.append(f"built by simace {status.simace_version}")
     if status.source is not None and status.source != source_ref():
         notes.append(f"built at {status.source}")
+    if status.platforms > 1:
+        notes.append(f"stages ran on {status.platforms} platforms")
     return "; ".join(notes)
 
 

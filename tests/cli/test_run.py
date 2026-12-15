@@ -23,6 +23,7 @@ import simace
 import simace.cli.launch as launch_mod
 import simace.cli.manifest as manifest_mod
 import simace.cli.run as run_mod
+from simace.cli import PLATFORM_RECORD_ENV, main
 from simace.cli.cgroups import CgroupRoot, CgroupUnavailable
 from simace.cli.inspect import ls_cli, show_cli
 from simace.cli.layout import Layout, RepArtifact
@@ -590,8 +591,13 @@ def test_only_simulate_runs_with_kernel_threads(config_dir, layout, monkeypatch)
 
     assert [s.name for s in STAGES if s.kernel_threads] == ["simulate"]
     launcher = Recording({}, kernel_threads=3)
-    assert run_mod._recompute(_rep(config_dir, 1), layout, launcher, run_mod._Console()) is not None
-    assert calls == [("simulate", {"NUMBA_NUM_THREADS": "3"}), ("cohort", None)]
+    rep = _rep(config_dir, 1)
+    assert run_mod._recompute(rep, layout, launcher, run_mod._Console()) is not None
+    records = {name: str(rep.dir(layout) / f"platform.{name}.tmp") for name in ("simulate", "cohort")}
+    assert calls == [
+        ("simulate", {"NUMBA_NUM_THREADS": "3", PLATFORM_RECORD_ENV: records["simulate"]}),
+        ("cohort", {PLATFORM_RECORD_ENV: records["cohort"]}),
+    ]
 
 
 def test_run_yaml_records_the_inbreeding_plan(config_dir, layout) -> None:
@@ -1002,22 +1008,58 @@ def test_ls_rep_ranges(reps, text) -> None:
     assert rep_ranges(reps) == text
 
 
-def test_run_yaml_records_the_platform_that_computed_the_rep(config_dir, layout) -> None:
+def test_run_yaml_records_the_platform_each_stage_ran_on(config_dir, roots, layout, no_plots) -> None:
     rep = _rep(config_dir, 1)
-    _finish(layout, rep)
-    record = yaml.safe_load(_manifest(layout, rep).read_text())["platform"]
-    assert (record["system"], record["machine"]) == (platform.system(), platform.machine())
-    assert record["python"] == platform.python_version()
-    assert record["packages"]["numpy"] == np.__version__
-    assert {"pedigree-graph", "numba", "polars"} <= record["packages"].keys()
-    assert record["blas"] is not None
+    assert _run(config_dir, roots, "tiny", "--rep", "1", "--until", "cohort") == 0
+    entries = yaml.safe_load(_manifest(layout, rep).read_text())["platforms"]
+    assert sorted(stage for entry in entries for stage in entry["stages"]) == ["cohort", "simulate"]
+    for record in (entry["platform"] for entry in entries):
+        assert (record["system"], record["machine"]) == (platform.system(), platform.machine())
+        assert record["python"] == platform.python_version()
+        assert record["packages"]["numpy"] == np.__version__
+        assert {"pedigree-graph", "numba", "polars"} <= record["packages"].keys()
+        assert record["blas"] is not None
     if (Path(sys.prefix) / "conda-meta").is_dir():
-        # The pixi environment loads one conda-forge OpenBLAS, and its kernel is what the
-        # record is for. pip wheels can load none that threadpoolctl names (Accelerate on
-        # macOS) or one each for numpy and scipy, so nothing is asserted about them.
-        assert record["blas"]
-        assert all(blas["internal_api"] and blas["architecture"] for blas in record["blas"])
-    assert "earlier_platforms" not in yaml.safe_load(_manifest(layout, rep).read_text())
+        # The pixi environment loads one conda-forge OpenBLAS in every stage, and its kernel
+        # is what the record is for. pip wheels can load none that threadpoolctl names
+        # (Accelerate on macOS) or one each for numpy and scipy, in the stages that import
+        # scipy, so nothing is asserted about them.
+        (entry,) = entries
+        assert entry["stages"] == ["simulate", "cohort"]
+        assert entry["platform"]["blas"]
+        assert all(blas["internal_api"] and blas["architecture"] for blas in entry["platform"]["blas"])
+    assert not list(rep.dir(layout).glob("platform.*")), "a stage's record file outlived the manifest"
+
+
+def test_run_yaml_lists_a_stage_that_left_no_record_as_not_recorded(config_dir, layout) -> None:
+    rep = _rep(config_dir, 1)
+    _finish(layout, rep)  # write_manifest with no stage records
+    entries = yaml.safe_load(_manifest(layout, rep).read_text())["platforms"]
+    assert entries == [{"stages": [stage.name for stage in STAGES], "platform": None}]
+
+
+def test_a_command_leaves_its_platform_record_where_the_environment_names(config_dir, roots, monkeypatch) -> None:
+    record = Path(roots[1]).parent / "record.yaml"
+    monkeypatch.setenv(PLATFORM_RECORD_ENV, str(record))
+    main(["ls", "--config-dir", str(config_dir), "--results", roots[1]])
+    assert yaml.safe_load(record.read_text()) == manifest_mod.platform_record()
+    assert PLATFORM_RECORD_ENV not in os.environ, "a process the command starts would write over the record"
+
+
+def test_a_platform_record_that_cannot_be_written_does_not_fail_the_command(config_dir, roots, monkeypatch) -> None:
+    monkeypatch.setenv(PLATFORM_RECORD_ENV, str(Path(roots[1]).parent / "no-such-dir" / "record.yaml"))
+    main(["ls", "--config-dir", str(config_dir), "--results", roots[1]])
+
+
+@pytest.mark.parametrize(
+    ("content", "record"), [(None, None), ("- not\n- a record\n", None), ("machine: m\n", {"machine": "m"})]
+)
+def test_take_platform_record_reads_a_mapping_and_removes_the_file(tmp_path, content, record) -> None:
+    left = tmp_path / "platform.simulate.tmp"
+    if content is not None:
+        left.write_text(content)
+    assert manifest_mod.take_platform_record(left) == record
+    assert not left.exists()
 
 
 def test_platform_record_survives_a_missing_threadpoolctl_and_a_package_without_metadata(monkeypatch) -> None:
@@ -1049,19 +1091,62 @@ def test_platform_record_returns_a_copy_each_time() -> None:
     assert again["packages"]["numpy"] == np.__version__
 
 
-def test_a_resume_keeps_the_platform_record_of_the_run_it_builds_on(config_dir, roots, layout, no_plots) -> None:
+def test_a_resume_keeps_the_platform_record_of_the_stages_it_builds_on(config_dir, roots, layout, no_plots) -> None:
     rep = _rep(config_dir, 1)
     assert _run(config_dir, roots, "tiny", "--rep", "1", "--until", "simulate") == 0
     manifest = _manifest(layout, rep)
     partial = yaml.safe_load(manifest.read_text())
-    elsewhere = {**partial["platform"], "machine": "another-machine"}
-    manifest.write_text(yaml.safe_dump({**partial, "platform": elsewhere}, sort_keys=False))
+    (entry,) = partial["platforms"]
+    elsewhere = {**entry["platform"], "machine": "another-machine"}
+    moved = {**partial, "platforms": [{"stages": ["simulate"], "platform": elsewhere}]}
+    manifest.write_text(yaml.safe_dump(moved, sort_keys=False))
 
     assert _run(config_dir, roots, "tiny", "--rep", "1", "--until", "cohort") == 0
     resumed = yaml.safe_load(manifest.read_text())
     assert resumed["stages"] == ["simulate", "cohort"]
-    assert resumed["platform"]["machine"] == platform.machine()
-    assert resumed["earlier_platforms"] == [elsewhere]
+    assert [entry["stages"] for entry in resumed["platforms"]] == [["simulate"], ["cohort"]]
+    assert resumed["platforms"][0]["platform"] == elsewhere
+    assert resumed["platforms"][1]["platform"]["machine"] == platform.machine()
+
+
+def test_a_resume_lists_a_kept_stage_with_no_record_as_not_recorded(config_dir, roots, layout, no_plots) -> None:
+    rep = _rep(config_dir, 1)
+    assert _run(config_dir, roots, "tiny", "--rep", "1", "--until", "simulate") == 0
+    manifest = _manifest(layout, rep)
+    partial = yaml.safe_load(manifest.read_text())
+    del partial["platforms"]  # a manifest from before stages recorded their platform
+    manifest.write_text(yaml.safe_dump(partial, sort_keys=False))
+
+    assert _run(config_dir, roots, "tiny", "--rep", "1", "--until", "cohort") == 0
+    resumed = yaml.safe_load(manifest.read_text())["platforms"]
+    assert resumed[0] == {"stages": ["simulate"], "platform": None}
+    assert resumed[1]["stages"] == ["cohort"]
+    assert resumed[1]["platform"]["machine"] == platform.machine()
+
+
+def test_ls_flags_a_rep_whose_stages_ran_on_two_platforms(config_dir, layout, tmp_path, capsys) -> None:
+    first, *later = (stage.name for stage in STAGES)
+    numpy_blas = {"internal_api": "openblas", "version": "0.3.30", "architecture": "Haswell"}
+    scipy_blas = {"internal_api": "openblas", "version": "0.3.27", "architecture": "Haswell"}
+    here = {**manifest_mod.platform_record(), "blas": [numpy_blas]}
+    both = {**here, "blas": [numpy_blas, scipy_blas]}
+    other_kernel = {**here, "blas": [{**numpy_blas, "architecture": "SkylakeX"}]}
+    stage_platforms = {
+        # One host with pip wheels: only the later stages import scipy, which loads its own OpenBLAS.
+        1: {first: here, **dict.fromkeys(later, both)},
+        # The same libraries on a CPU that selects another kernel.
+        2: {first: here, **dict.fromkeys(later, other_kernel)},
+        # Stages with no record are no evidence of a second platform.
+        3: {first: here},
+    }
+    (config_dir / "t.yaml").write_text(yaml.safe_dump({"tiny": {**TINY, "replicates": 3}}))
+    for r, records in stage_platforms.items():
+        rep = _rep(config_dir, r)
+        _finish(layout, rep)
+        write_manifest(_manifest(layout, rep), expected_manifest(rep), rep_outputs(rep, layout), records)
+    ls_cli(["t", "--config-dir", str(config_dir), "--results", str(tmp_path / "results")])
+    lines = dict(line.split("  ", 1) for line in capsys.readouterr().out.splitlines())
+    assert lines["t/tiny"] == "3 reps: 3 complete (rep2: stages ran on 2 platforms); plots absent"
 
 
 def test_ls_flags_reps_built_by_another_version(config_dir, layout, tmp_path, capsys) -> None:

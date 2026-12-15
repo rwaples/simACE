@@ -210,14 +210,39 @@ version and, in a git checkout, the commit (`git describe --tags --always
 differs from what you are running. After a fix that changes results, rerun
 the affected scenarios with `--force`.
 
-`run.yaml` also records the `platform` that computed the replicate: the
-operating system, CPU architecture, Python, the versions of the numeric
-packages, and the BLAS library with the kernel it selected for that CPU. It is
-never compared. A seed is deterministic in one environment. Across platforms
-the pedigree is expected to agree but is not guaranteed to, and the last bits
-of float64 values follow the BLAS kernel. A replicate resumed on another host
-keeps the earlier record under `earlier_platforms`. The record describes the
-`simace run` process, whose BLAS the stages share in the pixi environment
+`run.yaml` also records, under `platforms`, the platform each stage ran on:
+the operating system, CPU architecture, Python, the versions of the numeric
+packages, and the BLAS library with the kernel it selected for that CPU. Each
+stage's process writes its own record, and the list groups the stages by
+record, so a replicate computed in one environment has one entry:
+
+```yaml
+platforms:
+- stages:
+  - simulate
+  - cohort
+  - analyze
+  platform:
+    system: Linux
+    machine: aarch64
+    python: 3.15.2
+    packages:
+      numpy: 2.5.5
+      scipy: 1.18.1
+      # numba, polars, pedigree-graph, pg-phenotype
+    blas:
+    - internal_api: openblas
+      version: 0.3.34
+      architecture: neoversen1
+```
+
+A replicate resumed on another host gets a second entry naming the stages
+that ran there, and `simace ls` notes it (`stages ran on 2 platforms`). A
+stage with no record, such as one kept from a `run.yaml` written before the
+list existed, is listed with `platform: null`. The record is never compared.
+A seed is deterministic in one environment. Across platforms the pedigree is
+expected to agree but is not guaranteed to, and the last bits of float64
+values follow the BLAS kernel
 ([ADR 0035](../adr/0035-supported-platforms-and-reproducibility.md)).
 
 To see the state of every replicate, run `simace ls`:

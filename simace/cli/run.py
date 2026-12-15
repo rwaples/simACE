@@ -38,6 +38,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from simace.cli import PLATFORM_RECORD_ENV
 from simace.cli.cgroups import CgroupRoot, CgroupUnavailable
 from simace.cli.launch import (
     Launcher,
@@ -53,7 +54,8 @@ from simace.cli.manifest import (
     PlotsState,
     RepState,
     read_manifest,
-    recorded_platforms,
+    recorded_stage_platforms,
+    take_platform_record,
     write_manifest,
     write_plots_manifest,
 )
@@ -154,6 +156,10 @@ def _recompute(
     earlier stages' outputs, which the caller has checked against the rep's
     ``run.yaml``, removes that manifest and the later stages' outputs, and
     rewrites ``params.yaml`` from the current parameters.
+
+    Each stage leaves its platform record in a file named in its
+    environment, and the manifest lists which stage ran on which platform
+    (ADR 0035). A kept stage carries the record its manifest had.
     """
     tag = f"{rep.scenario}/rep{rep.rep}"
     rep_dir = rep.dir(layout)
@@ -161,7 +167,7 @@ def _recompute(
     rep.path(layout, RepArtifact.VALIDATION).unlink(missing_ok=True)
     layout.scenario_verdict(rep.folder, rep.scenario).unlink(missing_ok=True)
     layout.folder_verdict(rep.folder).unlink(missing_ok=True)
-    earlier_platforms: list[dict[str, Any]] = []
+    stage_platforms: dict[str, dict[str, Any] | None] = {}
     if first == 0:
         for artifact in REP_OUTPUTS:
             rep.path(layout, artifact).unlink(missing_ok=True)
@@ -169,8 +175,9 @@ def _recompute(
             (rep_dir / retired).unlink(missing_ok=True)
     else:
         manifest_path = rep.path(layout, RepArtifact.RUN_MANIFEST)
-        # The kept stages may have run on another host; its record goes into the new manifest.
-        earlier_platforms = recorded_platforms(read_manifest(manifest_path))
+        # The kept stages may have run on another host; their records go into the new manifest.
+        kept = recorded_stage_platforms(read_manifest(manifest_path))
+        stage_platforms = {stage.name: kept.get(stage.name) for stage in STAGES[:first]}
         manifest_path.unlink()
         for stage in STAGES[first:]:
             for artifact in stage.outputs:
@@ -186,8 +193,10 @@ def _recompute(
     for stage in STAGES[first:until]:
         console.say(tag, f"{stage.name} started")
         log_path = rep.log(layout, stage.name)
-        extra_env = launcher.kernel_env() if stage.kernel_threads else None
+        record_path = rep_dir / f"platform.{stage.name}{TMP_SUFFIX}"
+        extra_env = {**(launcher.kernel_env() if stage.kernel_threads else {}), PLATFORM_RECORD_ENV: str(record_path)}
         result = launcher.run(command(stage.name, stage.argv(rep, layout)), log_path, extra_env)
+        stage_platforms[stage.name] = take_platform_record(record_path)
         append_timing(timing, stage.name, result)
         if result.exit_code != 0:
             failure = f"{stage.name} FAILED ({result.failure}); log: {log_path}"
@@ -199,7 +208,7 @@ def _recompute(
         rep.path(layout, RepArtifact.RUN_MANIFEST),
         expected_manifest(rep, STAGES[:until]),
         rep_outputs(rep, layout, STAGES[:until]),
-        earlier_platforms,
+        stage_platforms,
     )
     return None
 

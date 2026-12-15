@@ -27,8 +27,11 @@ releases shipped after 2026.05.3.
   `linux-aarch64` and `osx-arm64`. `--max-memory` and `tools/host_check.py`
   stay Linux-only.
 - **A seed is deterministic in one environment, and `run.yaml` records that
-  environment** under `platform`: operating system, CPU architecture, Python,
-  the numeric package versions and the BLAS kernel. Across platforms the
+  environment** under `platforms`: operating system, CPU architecture, Python,
+  the numeric package versions and the BLAS kernel, written by each stage's
+  own process and grouped by stage
+  ([#104](https://github.com/rwaples/simACE/issues/104)). `simace ls` notes a
+  replicate whose stages ran on more than one platform. Across platforms the
   pedigree is expected to agree and is tested on small cases, but it is not
   guaranteed.
 - **Dedup picks one swap partner on every platform**

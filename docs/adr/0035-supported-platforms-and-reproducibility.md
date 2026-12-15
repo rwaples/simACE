@@ -62,14 +62,18 @@ numerical precision and so on". This ADR takes the same position.
    float32 columns of simulation output are expected to agree, and do in
    every case tested, but that is not guaranteed. A float64
    column agrees to rounding only: its last bits follow the BLAS kernel.
-3. **`run.yaml` records the environment** under `platform`: operating system,
-   CPU architecture, Python, the versions of the numeric packages, and the
-   BLAS library with the kernel it selected. A resume on another host keeps
-   the earlier record under `earlier_platforms`. Informative only: it never
-   makes a replicate stale, and it is best effort, so it can never cost a
-   finished replicate its manifest. It describes the `simace run` launcher;
-   recording each stage's own platform is
-   [#104](https://github.com/rwaples/simACE/issues/104).
+3. **`run.yaml` records the environment of each stage** under `platforms`:
+   operating system, CPU architecture, Python, the versions of the numeric
+   packages, and the BLAS library with the kernel it selected. Each stage's
+   process writes its own record on the way out, to a file `simace run`
+   names in its environment, because the float64 values follow the BLAS of
+   the process that computed them and `simace run` itself loads only
+   numpy's. The list groups the stages by record, so one environment is one
+   entry and a resume on another host adds a second that names its stages
+   ([#104](https://github.com/rwaples/simACE/issues/104)). A stage with no
+   record is listed with `platform: null`. Informative only: it never makes
+   a replicate stale, and it is best effort, so it can never cost a stage
+   its exit status or a finished replicate its manifest.
 4. **Avoidable divergence is removed where it is found.** A kernel that makes
    a discrete decision compiles without `fastmath`, a sort that can see
    tied keys is stable, and a library call that picks among ties gets a

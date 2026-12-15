@@ -12,7 +12,7 @@ unchanged without reading it; one whose mtime moved is compared by content
 digest, because an NFS server re-stamps mtimes when the writing client gives
 up its write delegation (issue #80). Only keys the current code reads are compared. The simace version that built the rep is recorded but never makes
 it stale; ``simace ls`` shows it when it differs from the running version.
-The platform that computed the rep (OS, CPU architecture, numeric package
+The platform that computed each stage (OS, CPU architecture, numeric package
 versions, BLAS kernel) is recorded the same way and is never compared.
 
 ``plots/plots.yaml`` is written after a scenario's plot and atlas stages
@@ -34,14 +34,16 @@ __all__ = [
     "RepStatus",
     "changed_outputs",
     "fingerprints",
+    "leave_platform_record",
     "manifest_params",
     "platform_record",
     "plots_status",
     "read_manifest",
-    "recorded_platforms",
+    "recorded_stage_platforms",
     "recorded_stages",
     "rep_status",
     "source_ref",
+    "take_platform_record",
     "unchanged",
     "write_manifest",
     "write_plots_manifest",
@@ -173,6 +175,8 @@ class RepStatus:
     simace_version: str | None = None
     changes: dict[str, tuple[Any, Any]] = field(default_factory=dict)
     source: str | None = None
+    #: How many different platforms the rep's stages are recorded to have run on; unrecorded stages count for none.
+    platforms: int = 0
 
     def describe(self) -> str:
         """Return the reasons, with ``key: old -> new`` for each recorded change."""
@@ -225,17 +229,38 @@ def platform_record() -> dict[str, Any]:
 
     Informative only, never compared for staleness: a seed is deterministic
     in one environment, and the last bits of float64 output follow the BLAS
-    kernel recorded here (ADR 0035). It describes the calling process, which
-    for ``run.yaml`` is the ``simace run`` launcher; the stages share its BLAS
-    in the pixi environment but need not with pip wheels (issue #104).
+    kernel recorded here (ADR 0035). It describes the calling process and the
+    BLAS libraries loaded in it so far, so each stage records its own, on the
+    way out (:func:`leave_platform_record`): with pip wheels numpy and scipy
+    can each load one, and ``simace run`` itself imports only numpy.
 
     Best effort, like :func:`source_ref`: a package whose version cannot be
     read is left out and ``blas`` is None when the loaded libraries cannot be
-    read, because the record is written after every stage has finished and
-    must never cost a rep its manifest. Computed once per process; each call
-    returns its own copy.
+    read, because the record must never cost a rep its stage or its manifest.
+    Computed once per process; each call returns its own copy.
     """
     return copy.deepcopy(_platform_record())
+
+
+def leave_platform_record(path: str | Path) -> None:
+    """Write this process's platform record to ``path``, where ``simace run`` asked a stage to leave it.
+
+    Best effort: a record that cannot be written is one ``run.yaml`` lists as
+    not recorded, never a failed stage.
+    """
+    with suppress(Exception):
+        dump_yaml(platform_record(), path)
+
+
+def take_platform_record(path: Path) -> dict[str, Any] | None:
+    """Return the record a stage left at ``path`` and remove the file; None when there is no readable record."""
+    try:
+        record = load_yaml(path)
+    except Exception:  # absent (the stage was killed, or wrote none), or not YAML
+        record = None
+    with suppress(OSError):
+        path.unlink(missing_ok=True)
+    return record if isinstance(record, dict) else None
 
 
 @cache
@@ -263,33 +288,86 @@ def _platform_record() -> dict[str, Any]:
     }
 
 
-def recorded_platforms(recorded: Any) -> list[dict[str, Any]]:
-    """Return every platform record a loaded ``run.yaml`` carries: the earlier ones, then the one that wrote it."""
-    if not isinstance(recorded, dict):
-        return []
-    earlier = recorded.get("earlier_platforms")
-    platforms = [record for record in earlier if isinstance(record, dict)] if isinstance(earlier, list) else []
-    if isinstance(recorded.get("platform"), dict):
-        platforms.append(recorded["platform"])
-    return platforms
+def recorded_stage_platforms(recorded: Any) -> dict[str, dict[str, Any] | None]:
+    """Return ``{stage: platform record}`` from a loaded ``run.yaml``; None for a stage listed as not recorded.
+
+    A stage the manifest's ``platforms`` list does not name is absent, as is
+    every stage of a manifest without the list.
+    """
+    entries = recorded.get("platforms") if isinstance(recorded, dict) else None
+    by_stage: dict[str, dict[str, Any] | None] = {}
+    for entry in entries if isinstance(entries, list) else ():
+        if not isinstance(entry, dict) or not isinstance(entry.get("stages"), list):
+            continue
+        record = entry.get("platform") if isinstance(entry.get("platform"), dict) else None
+        by_stage.update({stage: record for stage in entry["stages"] if isinstance(stage, str)})
+    return by_stage
+
+
+def _platform_count(recorded: Any) -> int:
+    """How many different platforms the stages of a loaded ``run.yaml`` are recorded to have run on.
+
+    Two records are one platform when they differ only in which BLAS
+    libraries the stage had loaded: with pip wheels a stage that imports
+    scipy lists a second OpenBLAS. The kernel a library selected does count.
+    """
+    platforms = []
+    for record in recorded_stage_platforms(recorded).values():
+        if record is None:
+            continue
+        blas = record.get("blas")
+        kernels = (
+            sorted(
+                {(str(lib.get("internal_api")), str(lib.get("architecture"))) for lib in blas if isinstance(lib, dict)}
+            )
+            if isinstance(blas, list)
+            else None
+        )
+        platform_ = {**record, "blas": kernels}
+        if platform_ not in platforms:
+            platforms.append(platform_)
+    return len(platforms)
+
+
+def _grouped_platforms(
+    stages: Iterable[str], stage_platforms: Mapping[str, Mapping[str, Any] | None]
+) -> list[dict[str, Any]]:
+    """One ``{"stages", "platform"}`` entry per different record, in the order of each record's first stage.
+
+    A rep computed in one environment has one entry. ``platform`` is None
+    for the stages with no record.
+    """
+    groups: list[dict[str, Any]] = []
+    for stage in stages:
+        record = stage_platforms.get(stage)
+        record = copy.deepcopy(dict(record)) if record is not None else None
+        group = next((g for g in groups if g["platform"] == record), None)
+        if group is None:
+            groups.append({"stages": [stage], "platform": record})
+        else:
+            group["stages"].append(stage)
+    return groups
 
 
 def write_manifest(
-    path: Path, manifest: Manifest, outputs: Iterable[Path], earlier_platforms: Iterable[Mapping[str, Any]] = ()
+    path: Path,
+    manifest: Manifest,
+    outputs: Iterable[Path],
+    stage_platforms: Mapping[str, Mapping[str, Any] | None] | None = None,
 ) -> None:
     """Publish ``run.yaml`` atomically, recording the fingerprint of every output the rep declares.
 
-    ``earlier_platforms`` are the records of the runs a resume builds on. Those
-    that differ from this process's are kept under ``earlier_platforms``, so a
-    rep whose stages ran on two hosts names both.
+    ``stage_platforms`` maps a stage to the platform record its process left
+    (:func:`take_platform_record`), or that an earlier run's manifest kept
+    for it (:func:`recorded_stage_platforms`). ``platforms`` groups the rep's
+    stages by record, so a rep whose stages ran on two hosts names both and
+    says which stage ran where. A stage with no record is listed with
+    ``platform: null``.
     """
-    current = platform_record()
-    earlier = [dict(record) for record in earlier_platforms if record != current]
     body = {
         "simace_version": simace.__version__,
         "source": source_ref(),
-        "platform": current,
-        **({"earlier_platforms": earlier} if earlier else {}),
+        "platforms": _grouped_platforms(manifest.stages, stage_platforms or {}),
         "scenario": manifest.scenario,
         "rep": manifest.rep,
         "seed": manifest.seed,
@@ -352,16 +430,19 @@ def rep_status(recorded: Any, expected: Manifest, outputs: Iterable[Path]) -> Re
     if not isinstance(recorded.get("outputs"), dict):
         changes["outputs"] = (_MISSING, "fingerprints (run.yaml predates them)")
     built_by, source = recorded.get("simace_version"), recorded.get("source")
+    platforms = _platform_count(recorded)
     if changes:
-        return RepStatus(RepState.STALE, tuple(changes), built_by, changes, source)
+        return RepStatus(RepState.STALE, tuple(changes), built_by, changes, source, platforms)
     outputs = list(outputs)
     missing = tuple(output.name for output in outputs if not output.exists())
     if missing:
-        return RepStatus(RepState.INCOMPLETE, tuple(f"{name} missing" for name in missing), built_by, source=source)
+        reasons = tuple(f"{name} missing" for name in missing)
+        return RepStatus(RepState.INCOMPLETE, reasons, built_by, source=source, platforms=platforms)
     changed = changed_outputs(recorded["outputs"], outputs)
     if changed:
-        return RepStatus(RepState.INCOMPLETE, tuple(f"{name} changed" for name in changed), built_by, source=source)
-    return RepStatus(RepState.COMPLETE, simace_version=built_by, source=source)
+        reasons = tuple(f"{name} changed" for name in changed)
+        return RepStatus(RepState.INCOMPLETE, reasons, built_by, source=source, platforms=platforms)
+    return RepStatus(RepState.COMPLETE, simace_version=built_by, source=source, platforms=platforms)
 
 
 _MISSING = object()

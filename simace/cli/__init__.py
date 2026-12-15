@@ -8,11 +8,16 @@ defined once, in that module's ``cli(argv, prog)``.
 
 from __future__ import annotations
 
-__all__ = ["COMMANDS", "main"]
+__all__ = ["COMMANDS", "PLATFORM_RECORD_ENV", "main"]
 
 import argparse
 import importlib
+import os
 from dataclasses import dataclass
+
+#: Environment variable ``simace run`` sets for each rep stage: the file the stage
+#: leaves its platform record in on the way out, for ``run.yaml`` (ADR 0035).
+PLATFORM_RECORD_ENV = "SIMACE_PLATFORM_RECORD"
 
 
 @dataclass(frozen=True)
@@ -70,6 +75,15 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("args", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
     ns = parser.parse_args(argv)
 
+    # Popped, so a process this command starts does not write over the record.
+    record_path = os.environ.pop(PLATFORM_RECORD_ENV, None)
     command = COMMANDS[ns.command]
     entry = getattr(importlib.import_module(command.module), command.func)
-    entry(ns.args, prog=f"simace {ns.command}")
+    try:
+        entry(ns.args, prog=f"simace {ns.command}")
+    finally:
+        if record_path:
+            # On the way out, when every library the command computes with is loaded.
+            from simace.cli.manifest import leave_platform_record
+
+            leave_platform_record(record_path)
