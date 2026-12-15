@@ -94,6 +94,7 @@ def validate_am_equilibrium(df: pd.DataFrame | pl.DataFrame, sim: SimulationPara
                 f"after {int(G_sim)} gens; equilibrium a²={a2:.4f}; tol {tol:.4f})",
                 observed=obs,
                 expected=V_pred,
+                tolerance=float(tol),
             )
         )
 

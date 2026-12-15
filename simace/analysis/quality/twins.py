@@ -22,14 +22,14 @@ class TwinMeasurements:
     """What the twin family measures.
 
     Attributes:
-        twin_rate: The share of non-founders who are MZ twins; ``0.0`` with no
-            twins at all, ``None`` when twins exist but no non-founder does.
-        expected_twin_rate: Its expectation ``2q``; ``None`` exactly when
-            ``twin_rate`` is.
+        twin_rate: The share of non-founders who are MZ twins; ``None`` when
+            the pedigree has no non-founder.
+        expected_twin_rate: Its expectation ``2q``, from ``p_mztwin`` and the
+            mating model alone.
     """
 
     twin_rate: float | None
-    expected_twin_rate: float | None
+    expected_twin_rate: float
 
 
 def validate_twins(
@@ -41,7 +41,8 @@ def validate_twins(
     and sex for MZ pairs, and that the observed twin-individual rate among
     non-founders matches ``2q``, ``q = p_mztwin / (1 + p_mztwin)``: each
     generation draws ``Binomial(N, q)`` MZ pairs (``place_twins``), so the
-    non-founders' pairs are ``Binomial(n, q)``, scored within 4 SE.
+    non-founders' pairs are ``Binomial(n, q)``, scored within 4 SE plus one
+    pair. The row's ``tolerance`` is that bound on the rate's scale.
 
     Under ``mating_model="wright_fisher"`` no MZ twins are produced by
     design (see ADR 0002), so ``expected_rate`` is ``0.0`` and any
@@ -56,9 +57,9 @@ def validate_twins(
 
     Returns:
         The checks and the twin rate. With no twin records only the rate is
-        checked; with no non-founders it is not checked.
+        checked; with no non-founders it is not checked and has no observed
+        value.
     """
-    checks = []
     p_mztwin = sim.p_mztwin
     is_wf = sim.mating_model == "wright_fisher"
     pair_share = 0.0 if is_wf else float(p_mztwin) / (1 + float(p_mztwin))
@@ -69,19 +70,12 @@ def validate_twins(
     twin_mask = twin_all != -1
     n_twins = int(twin_mask.sum())
 
+    rate, rate_checks = _twin_rate(df, twin_mask, pair_share, p_mztwin, is_wf)
+    measurements = TwinMeasurements(twin_rate=rate, expected_twin_rate=expected_rate)
     if n_twins == 0:
         # No twin records, so the structural twin checks have nothing to test.
-        # The rate is still tested: zero twins is the WF invariant, and under
-        # standard mating it fails unless p_mztwin is small enough that zero
-        # observed twins is plausible.
-        rate_pass = True if is_wf else p_mztwin < 0.01
-        rate_msg = (
-            "No twins expected under mating_model=wright_fisher"
-            if is_wf
-            else f"No twins found, expected rate: {p_mztwin}"
-        )
-        rate = QualityCheck("twin_rate", rate_pass, rate_msg, observed=0.0, expected=expected_rate)
-        return FamilyResult(TwinMeasurements(twin_rate=0.0, expected_twin_rate=expected_rate), (rate,))
+        return FamilyResult(measurements, tuple(rate_checks))
+    checks = []
 
     # Get unique twin pairs
     twin_ids = id_all[twin_mask]
@@ -129,36 +123,45 @@ def validate_twins(
     same_sex = np.all(t1_sex == t2_sex)
     checks.append(QualityCheck("twin_same_sex", bool(same_sex), f"All MZ twin pairs have same sex: {same_sex}"))
 
-    # Twin rate (count only non-founder twin pairs; founders have twins but no parents in pedigree)
-    nf_mask = df["mother"].to_numpy() != -1
-    if nf_mask.any():
-        n_nf = int(nf_mask.sum())
-        nf_twin_mask = nf_mask & twin_mask
-        nf_twin_ids = id_all[nf_twin_mask]
-        nf_twin_partners = twin_all[nf_twin_mask]
-        nf_pairs = int(np.sum(nf_twin_ids < nf_twin_partners))
-        observed_rate = nf_pairs * 2 / n_nf
-        if is_wf:
-            # WF documents zero twins (ADR 0002).  Any presence is a
-            # violation of the no-MZ-twins invariant.
-            rate_ok = nf_pairs == 0
-            rate_msg = (
-                f"Twin rate under mating_model=wright_fisher: {observed_rate:.4f} "
-                f"(expected 0.0); pedigree contains {nf_pairs} unexpected twin pair(s)."
-            )
-        else:
-            # +1 pair keeps the bound from rejecting on a single pair at tiny n.
-            pair_tol = 4 * np.sqrt(n_nf * pair_share * (1 - pair_share)) + 1
-            rate_ok = abs(nf_pairs - n_nf * pair_share) <= pair_tol
-            rate_msg = (
-                f"Twin rate in non-founders: {observed_rate:.4f} (expected {expected_rate:.4f} "
-                f"from p_mztwin={p_mztwin:.4f}; {nf_pairs} pairs, tol ±{pair_tol:.1f})"
-            )
-        checks.append(
-            QualityCheck("twin_rate", rate_ok, rate_msg, observed=float(observed_rate), expected=expected_rate)
-        )
-        measurements = TwinMeasurements(twin_rate=float(observed_rate), expected_twin_rate=expected_rate)
-    else:
-        measurements = TwinMeasurements(twin_rate=None, expected_twin_rate=None)
+    return FamilyResult(measurements, (*checks, *rate_checks))
 
-    return FamilyResult(measurements, tuple(checks))
+
+def _twin_rate(
+    df: pd.DataFrame | pl.DataFrame, twin_mask: np.ndarray, pair_share: float, p_mztwin: float, is_wf: bool
+) -> tuple[float | None, list[QualityCheck]]:
+    """The twin rate among non-founders and its check; ``(None, [])`` when the pedigree has no non-founder.
+
+    Founders have twins but no parents in the pedigree, so only non-founder pairs are counted.
+    """
+    nf_mask = df["mother"].to_numpy() != -1
+    n_nf = int(nf_mask.sum())
+    if n_nf == 0:
+        return None, []
+    nf_twin_mask = nf_mask & twin_mask
+    nf_pairs = int(np.sum(df["id"].to_numpy()[nf_twin_mask] < df["twin"].to_numpy()[nf_twin_mask]))
+    observed_rate = nf_pairs * 2 / n_nf
+    expected_rate = 2 * pair_share
+    if is_wf:
+        # WF documents zero twins (ADR 0002).  Any presence is a
+        # violation of the no-MZ-twins invariant.
+        pair_tol = 0.0
+        rate_msg = (
+            f"Twin rate under mating_model=wright_fisher: {observed_rate:.4f} "
+            f"(expected 0.0); pedigree contains {nf_pairs} unexpected twin pair(s)."
+        )
+    else:
+        # +1 pair keeps the bound from rejecting on a single pair at tiny n.
+        pair_tol = 4 * np.sqrt(n_nf * pair_share * (1 - pair_share)) + 1
+        rate_msg = (
+            f"Twin rate in non-founders: {observed_rate:.4f} (expected {expected_rate:.4f} "
+            f"from p_mztwin={p_mztwin:.4f}; {nf_pairs} pairs, tol ±{pair_tol:.1f})"
+        )
+    check = QualityCheck(
+        "twin_rate",
+        abs(nf_pairs - n_nf * pair_share) <= pair_tol,
+        rate_msg,
+        observed=float(observed_rate),
+        expected=expected_rate,
+        tolerance=float(2 * pair_tol / n_nf),
+    )
+    return float(observed_rate), [check]

@@ -160,7 +160,7 @@ class TestValidateTwins:
 
     def test_wf_with_inherited_default_p_mztwin_scores_only_the_rate(self, val_pedigree, val_ped):
         # Under WF, inherited p_mztwin=0.02 must NOT trigger a failed twin_rate
-        # check (the standard branch fails because 0.02 > 0.01).  Branch on
+        # check (the standard expectation would fail it).  Branch on
         # mating_model and report an observed and expected rate of 0.0. With
         # no twin records the structural twin checks do not run.
         wf_params = {"mating_model": "wright_fisher", "p_mztwin": 0.02}
@@ -204,7 +204,60 @@ class TestValidateTwins:
         assert rate.passed is False
         assert rate.expected == 0.0
         assert rate.observed > 0.0
+        assert rate.tolerance == 0.0
         assert result.measurements.twin_rate == rate.observed
+
+    def test_rate_row_states_its_tolerance(self, val_pedigree, val_params, val_ped):
+        # Issue #100: the bound is a row field, on the rate's scale, not only text in the message.
+        rate = validate_twins(val_pedigree, sim_params(val_params), val_ped).check("twin_rate")
+        n_nf = int((val_pedigree["mother"] != -1).sum())
+        q = val_params["p_mztwin"] / (1 + val_params["p_mztwin"])
+        assert rate.tolerance == pytest.approx(2 * (4 * np.sqrt(n_nf * q * (1 - q)) + 1) / n_nf)
+        assert abs(rate.observed - rate.expected) <= rate.tolerance
+
+    @pytest.mark.parametrize(("p_mztwin", "passes"), [(0.02, False), (0.0005, True)])
+    def test_zero_twins_are_scored_against_the_sample_size(self, val_pedigree, val_params, p_mztwin, passes):
+        # No twin among 2000 non-founders: 39 pairs were expected at p_mztwin 0.02, one at 0.0005.
+        no_twins = val_pedigree.with_columns(twin=pl.lit(-1, dtype=val_pedigree["twin"].dtype))
+        sim = sim_params({**val_params, "p_mztwin": p_mztwin})
+        result = validate_twins(no_twins, sim, PedigreeArrays.from_frame(no_twins))
+        assert _names(result) == ["twin_rate"]
+        rate = result.check("twin_rate")
+        assert rate.observed == 0.0
+        assert rate.passed is passes
+        assert result.measurements.twin_rate == 0.0
+
+
+class TestRowsStateWhatTheyCompare:
+    """Issue #100: a check's observed value and tolerance are row fields, not only message text."""
+
+    @pytest.mark.parametrize("t", [1, 2])
+    def test_c_inheritance_reports_the_shared_share(self, val_pedigree, val_params, t):
+        check = validate_statistical(val_pedigree, sim_params(val_params)).check(f"c{t}_inheritance")
+        assert (check.observed, check.expected, check.tolerance) == (1.0, 1.0, 0.01)
+        assert f"{check.observed:.4f}" in check.message
+
+    def test_c_inheritance_fails_past_its_tolerance(self, val_pedigree, val_params):
+        # Give every individual its own C1: no household of two or more shares it.
+        broken = val_pedigree.with_columns(C1=pl.int_range(pl.len()).cast(pl.Float32))
+        check = validate_statistical(broken, sim_params(val_params)).check("c1_inheritance")
+        assert not check.passed
+        assert check.expected - check.observed >= check.tolerance
+
+    @pytest.mark.parametrize("t", [1, 2])
+    def test_falconer_reports_its_tolerance(self, heritability_result, t):
+        check = heritability_result.check(f"falconer_estimate_trait{t}")
+        assert check.tolerance >= 0.05
+        assert f"tol: {check.tolerance:.4f}" in check.message
+        assert check.passed is (abs(check.observed - check.expected) < check.tolerance)
+
+    def test_am_equilibrium_reports_its_tolerance(self, val_pedigree, val_params):
+        params = {**val_params, "assort1": 0.3}
+        ped = run_simulation(**{**_DEFAULT_PARAMS, "assort1": 0.3}).pedigree
+        check = validate_am_equilibrium(ped, sim_params(params)).check("am_equilibrium_A1")
+        assert check.tolerance >= 0.03
+        assert f"tol {check.tolerance:.4f}" in check.message
+        assert check.passed is (abs(check.observed - check.expected) < check.tolerance)
 
 
 class TestValidateHalfSibs:
@@ -545,20 +598,17 @@ class TestNothingToTestIsNotChecked:
     def test_check_without_data_is_not_checked(self, founders_only_report, category, name):
         _assert_not_checked(founders_only_report, category, name)
 
-    def test_twin_rate_without_twins_is_still_scored(self, founders_only_pedigree):
-        # Zero twins is evidence about the rate, so this check keeps its verdict.
-        ped = PedigreeArrays.from_frame(founders_only_pedigree)
-        assert validate_twins(founders_only_pedigree, sim_params(_FOUNDERS_ONLY_PARAMS), ped).check("twin_rate").passed
-        high = {**_FOUNDERS_ONLY_PARAMS, "p_mztwin": 0.05}
-        assert validate_twins(founders_only_pedigree, sim_params(high), ped).check("twin_rate").passed is False
-
-    def test_twin_rate_without_non_founders_is_not_checked(self):
+    @pytest.mark.parametrize("with_twins", [False, True])
+    def test_twin_rate_without_non_founders_is_not_checked(self, founders_only_pedigree, with_twins):
+        # The rate is over non-founders. With none it has no observed value, whether or not
+        # the founders hold twins, and its expectation still follows from p_mztwin (issue #100).
         params = {**_FOUNDERS_ONLY_PARAMS, "p_mztwin": 0.05}
-        ped = run_simulation(**params).pedigree
-        assert (ped["twin"] != -1).any(), "fixture sanity: founders must contain twins"
+        ped = run_simulation(**params).pedigree if with_twins else founders_only_pedigree
+        assert bool((ped["twin"] != -1).any()) is with_twins, "fixture sanity"
         result = validate_twins(ped, sim_params(params), PedigreeArrays.from_frame(ped))
         assert result.find("twin_rate") is None
         assert result.measurements.twin_rate is None
+        assert result.measurements.expected_twin_rate == pytest.approx(2 * 0.05 / 1.05)
 
     def test_e1_independence_without_sibling_groups_is_not_checked(self, val_pedigree, val_params):
         # Keep one child per mother, so no mother has two children to compare.

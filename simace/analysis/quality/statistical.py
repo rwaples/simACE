@@ -19,6 +19,9 @@ from ._common import _corr_tolerance, sorted_runs
 from .am_relatedness import am_relatedness_mode
 from .check import FamilyResult, QualityCheck
 
+#: The share of households (or mating pairs) allowed not to share C.
+_C_SHARED_TOLERANCE = 0.01
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -198,11 +201,14 @@ def validate_statistical(
         # nunique == 1 per family ⇔ group max equals group min (C is never NaN).
         c_shared = (np.maximum.reduceat(vals, t_starts) == np.minimum.reduceat(vals, t_starts)).mean()
         unit = "mating pairs" if by_pair else "households"
-        # The share stays in the message only: report.yaml has always carried
-        # this check's observed as null.
         checks.append(
             QualityCheck(
-                f"c{t}_inheritance", c_shared > 0.99, f"Proportion of {unit} with shared {col}: {c_shared:.4f}"
+                f"c{t}_inheritance",
+                1.0 - c_shared < _C_SHARED_TOLERANCE,
+                f"Proportion of {unit} with shared {col}: {c_shared:.4f}",
+                observed=float(c_shared),
+                expected=1.0,
+                tolerance=_C_SHARED_TOLERANCE,
             )
         )
 

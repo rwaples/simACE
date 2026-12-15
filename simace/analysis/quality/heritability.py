@@ -193,6 +193,7 @@ def _falconer(
         f"Falconer h²{chr(8320 + t)} = 2(r_MZ - r_DZ) = {falconer:.4f} ({label}, tol: {falconer_tol:.4f})",
         observed=float(falconer),
         expected=float(expected),
+        tolerance=float(falconer_tol),
     )
     return float(falconer), check
 
