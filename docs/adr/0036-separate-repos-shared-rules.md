@@ -89,7 +89,7 @@ and keeps the second.
    pre-commit hook keeps linting staged files only.
 6. **A consumer develops against a sibling checkout through a second
    manifest, `pixi.dev.toml`**, which names the sibling by path. Its lock is
-   gitignored. The five commented-out path overrides are deleted. A test
+   gitignored. The six commented-out path overrides are deleted. A test
    keeps the dependency list of `pixi.dev.toml` equal to that of
    `pixi.toml`.
 7. **Each consumer tests itself against its upstreams' main branch, nightly
