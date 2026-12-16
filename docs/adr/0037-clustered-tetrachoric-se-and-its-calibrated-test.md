@@ -317,5 +317,6 @@ added 9.4 s buy no SE. With a 64 GiB budget and every core, on a busy host, its 
 - **Cost.** With `clustered`, Analyze takes 1.4 to 2.2 times as long and
   1.2 to 1.7 times the memory (Evidence), and above pg-phenotype's budget it
   pays for a refused pass. A scenario avoids both with
-  `analysis.pairwise_se: none`. Adding the key makes every existing rep's
-  recorded config differ, so `simace run` refuses them until `--force`.
+  `analysis.pairwise_se: none`. A rep recorded before the key compares
+  as `clustered` and stays complete with its every-pair SE; `simace run
+  --force` recomputes it.

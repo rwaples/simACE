@@ -36,8 +36,8 @@ releases shipped after 2026.05.3.
   - A new scenario key, `analysis.pairwise_se`, is `clustered` by default.
     `none` skips the SE's passes: `se` is null, `r` is the same, and
     Analyze costs what it did. The `bench_scale` scenarios set `none`.
-    Because every scenario gains the key, `simace run` refuses existing
-    replicates as changed until `--force`.
+    A replicate recorded before the key stays complete, and a scenario that
+    sets `none` is refused as changed until `--force`.
   - In samples under 60,000 individuals the SE reads low in some cells; at
     3,000 the scenario medians of that ratio reach 1.16.
   - With `clustered`, Analyze takes longer: 1.00 to 1.41 s at 60,000 individuals, 2.27 to
