@@ -28,7 +28,7 @@ __all__ = ["cli", "run_analysis"]
 import argparse
 import gc
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pedigree_graph import PedigreeGraph
 
@@ -42,6 +42,7 @@ from simace.simulation.params import SimulationParams
 from .quality import build_quality_report
 from .report import assemble_report
 from .sample_stats import ScopeSize
+from .stats.pair_tetrachoric import PAIRWISE_SE_CHOICES
 from .stats.runner import (
     LIABILITY_COMPONENT_COLUMNS,
     PEDIGREE_REPORT_COLUMNS,
@@ -49,6 +50,9 @@ from .stats.runner import (
     create_sample,
 )
 from .truth import recorded_pedigree_truth
+
+if TYPE_CHECKING:
+    from .stats.pair_tetrachoric import PairwiseSe
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +73,7 @@ def run_analysis(
     censor_age: float,
     gen_censoring: dict[int, list[float]] | None = None,
     max_degree: int = DEFAULT_MAX_DEGREE,
+    pairwise_se: PairwiseSe = "clustered",
     case_ascertainment_ratio: float = 1.0,
 ) -> dict[str, Any]:
     """Run the three Analyze phases in one process and write the v2 report.
@@ -90,6 +95,9 @@ def run_analysis(
         gen_censoring: Optional per-generation censoring windows.
         max_degree: Deepest relationship degree in the pair-count tables.
             Correlations always use ``RELATIONSHIP_TYPES``.
+        pairwise_se: ``"clustered"`` for the clustered SE of the pairwise
+            tetrachoric sections, ``"none"`` to skip its passes and report
+            ``se`` as null (ADR 0037).
         case_ascertainment_ratio: Configured case-ascertainment ratio.
 
     Returns:
@@ -136,7 +144,9 @@ def run_analysis(
     df_trait, df_ped = views.trait, views.pedigree
     del views
     df = hydrate_trait(df_trait, df_ped, kind="censored", columns=PEDIGREE_REPORT_COLUMNS)
-    stats = build_stats_report(df, df_ped, censor_age, gen_censoring=gen_censoring, max_degree=max_degree)
+    stats = build_stats_report(
+        df, df_ped, censor_age, gen_censoring=gen_censoring, max_degree=max_degree, pairwise_se=pairwise_se
+    )
     sample, pedigree = stats.sample_size, stats.pedigree_size
     scope_counts["analysis_sample"] = {
         "source": "cohort.parquet (affected1 not null)",
@@ -203,6 +213,13 @@ def cli(argv: list[str] | None = None, prog: str | None = None) -> None:
         "--gen-censoring", type=generation_map, default=None, help="Per-generation censoring windows as JSON dict"
     )
     parser.add_argument("--max-degree", dest="max_degree", type=int, default=DEFAULT_MAX_DEGREE)
+    parser.add_argument(
+        "--pairwise-se",
+        dest="pairwise_se",
+        choices=PAIRWISE_SE_CHOICES,
+        default="clustered",
+        help="SE of the pairwise tetrachoric sections: clustered (two extra passes over the pairs) or none",
+    )
     parser.add_argument("--case-ascertainment-ratio", dest="case_ascertainment_ratio", type=float, default=1.0)
 
     args = parser.parse_args(argv)
@@ -224,5 +241,6 @@ def cli(argv: list[str] | None = None, prog: str | None = None) -> None:
             censor_age=args.censor_age,
             gen_censoring=args.gen_censoring or None,
             max_degree=args.max_degree,
+            pairwise_se=args.pairwise_se,
             case_ascertainment_ratio=args.case_ascertainment_ratio,
         )

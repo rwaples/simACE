@@ -128,7 +128,7 @@ _PHENOTYPE_KEYS = (
     "phenotype_params2",
 )
 _COHORT_KEYS = (*_PHENOTYPE_KEYS, *CENSOR_KEYS, *ASCERTAIN_KEYS)
-_ANALYZE_KEYS = ("censor_age", "gen_censoring", "max_degree", "case_ascertainment_ratio")
+_ANALYZE_KEYS = ("censor_age", "gen_censoring", "max_degree", "pairwise_se", "case_ascertainment_ratio")
 
 
 def _params_yaml_keys() -> tuple[str, ...]:

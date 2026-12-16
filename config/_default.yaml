@@ -120,6 +120,10 @@ defaults:
     # Correlations always use RELATIONSHIP_TYPES. Mirror of
     # simace.core.relationships.DEFAULT_MAX_DEGREE; keep the two in sync.
     max_degree: 3
+    # The SE of the pairwise tetrachoric sections. "clustered" takes two extra
+    # passes over the relative pairs (ADR 0037); "none" skips them and reports
+    # se as null. r is the same either way.
+    pairwise_se: clustered
     estimate_inbreeding: false
     # When true, the effective_size rule skips building the full sparse
     # kinship matrix and reports ne_coancestry as None.  Defaults to true:

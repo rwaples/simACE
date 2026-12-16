@@ -58,6 +58,8 @@ if TYPE_CHECKING:
     import polars as pl
     from pedigree_graph import RelationshipMoments
 
+    from .pair_tetrachoric import PairwiseSe
+
     type _Frame = pd.DataFrame | pl.DataFrame
 
 __all__ = [
@@ -147,6 +149,7 @@ def build_stats_report(
     *,
     gen_censoring: dict[int, list[float]] | None = None,
     max_degree: int = DEFAULT_MAX_DEGREE,
+    pairwise_se: PairwiseSe = "clustered",
 ) -> SampleStats:
     """The stats of an analysis sample ``df`` and its analysis pedigree ``df_ped``.
 
@@ -157,6 +160,7 @@ def build_stats_report(
         gen_censoring: Per-generation censoring windows; the censoring
             windows, confusion and cascade tables are computed only with them.
         max_degree: Deepest relationship degree in the pair-count tables.
+        pairwise_se: ``"clustered"``, or ``"none"`` to skip the clustered SE's passes.
     """
     t0 = time.perf_counter()
     incidence = {
@@ -210,7 +214,7 @@ def build_stats_report(
     _log_elapsed("Fast correlation stats", t0)
 
     t_mle = time.perf_counter()
-    tetrachoric = compute_pair_tetrachoric(df, df_ped, moments=moments)
+    tetrachoric = compute_pair_tetrachoric(df, df_ped, moments=moments, pairwise_se=pairwise_se)
     _log_elapsed("Tetrachoric correlation stats", t_mle)
 
     return SampleStats(

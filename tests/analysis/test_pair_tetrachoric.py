@@ -137,6 +137,49 @@ def test_an_se_pass_over_the_memory_budget_leaves_r_and_withholds_se(pedigree, m
     )
 
 
+def test_pairwise_se_none_skips_the_passes_and_keeps_r(pedigree, monkeypatch):
+    want = _sections(pedigree, pedigree)
+
+    def no_pass(*args, **kwargs):
+        raise AssertionError("pairwise_se='none' ran an SE pass")
+
+    monkeypatch.setattr(pair_tetrachoric, "correlation", no_pass)
+    moments = _moments(pedigree, pedigree)
+    got = compute_pair_tetrachoric(pedigree, pedigree, moments=moments, pairwise_se="none")
+    assert got["cross_trait_tetrachoric"]["pairwise_se"] == "none"
+    for code in RELATIONSHIP_TYPES:
+        for section, key in (("tetrachoric", "trait1"), ("cross_trait_tetrachoric", "cross_person")):
+            assert got[section][key][code] == {**want[section][key][code], "se": None}
+        for label in ("female", "male"):
+            entry = got["tetrachoric_by_sex"][label]["trait2"][code]
+            assert entry == {**want["tetrachoric_by_sex"][label]["trait2"][code], "se": None}
+
+
+def test_an_unknown_pairwise_se_is_refused(pedigree):
+    with pytest.raises(ValueError, match="pairwise_se must be one of"):
+        compute_pair_tetrachoric(pedigree, pedigree, moments=_moments(pedigree, pedigree), pairwise_se="pairs")
+
+
+def test_a_refused_second_pass_withholds_every_se(pedigree, monkeypatch):
+    """The sex pass alone is refused: no section keeps an SE, so pairwise_se "none" is true of all four."""
+    real = pair_tetrachoric.correlation
+    calls = []
+
+    def second_refused(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            kwargs["memory_budget_bytes"] = 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(pair_tetrachoric, "correlation", second_refused)
+    got = _sections(pedigree, pedigree)
+    assert len(calls) == 2
+    assert got["cross_trait_tetrachoric"]["pairwise_se"] == "none"
+    assert got["tetrachoric"]["trait1"]["FS"]["se"] is None
+    assert got["tetrachoric_by_sex"]["male"]["trait1"]["FS"]["se"] is None
+    assert got["tetrachoric"]["trait1"]["FS"]["r"] is not None
+
+
 def test_every_pooled_entry_has_a_positive_se(pedigree):
     got = _sections(pedigree, pedigree)
     entries = [got["tetrachoric"][f"trait{t}"][code] for t in (1, 2) for code in RELATIONSHIP_TYPES]

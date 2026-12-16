@@ -90,7 +90,7 @@ def _rep_cells(paths: tuple[Path, Path, Path]) -> dict[tuple[str, str], dict[str
 
 
 #: Upper edges of the expected-concordant bins of the threshold table.
-BIN_EDGES = (1.0, 2.0, 5.0, 10.0, 20.0, 50.0)
+BIN_EDGES = (1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 200.0)
 
 
 def _spread(reps: list[dict[str, Any]]) -> float | None:
@@ -105,7 +105,7 @@ def _validation_tables(by_scenario: dict[str, list[Path]]) -> None:
     """Print every ``tetrachoric_se`` cell by its expected concordant pairs, then each scenario's median."""
     from simace.analysis.validate.on_demand import load_validation
 
-    bins: dict[int, list[tuple[float, float | None]]] = defaultdict(list)
+    bins: dict[int, list[tuple[float, float | None, float | None]]] = defaultdict(list)
     medians: list[str] = []
     for scenario, paths in by_scenario.items():
         cells: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -121,8 +121,11 @@ def _validation_tables(by_scenario: dict[str, list[Path]]) -> None:
             if max(rep["n_pairs"] for rep in reps) == 0:
                 continue
             with_se = [rep for rep in reps if rep.get("observed") is not None and rep.get("se") is not None]
+            kurtosis = (
+                float(stats.kurtosis([rep["observed"] for rep in with_se])) if len(with_se) >= MIN_CELL_REPS else None
+            )
             bins[int(np.searchsorted(BIN_EDGES, expected, side="right"))].append(
-                (len(with_se) / len(reps), _spread(with_se))
+                (len(with_se) / len(reps), _spread(with_se), kurtosis)
             )
         scored = [
             _spread(
@@ -140,15 +143,20 @@ def _validation_tables(by_scenario: dict[str, list[Path]]) -> None:
         if scored:
             medians.append(f"  {scenario}: {len(scored)} cells, median {statistics.median(scored):.3f}")
     print("\nevery tetrachoric_se cell, by mean expected concordant affected pairs:")
-    print("  expected      cells  min share with SE  cells with SE in all reps  SD over SE min / median / max")
+    print(
+        "  expected      cells  min share with SE  cells with SE in all reps  SD over SE min / median / max"
+        "  mean excess kurtosis of r (SE)"
+    )
     edges = (0.0, *BIN_EDGES, float("inf"))
     for i in sorted(bins):
-        shares = [share for share, _ in bins[i]]
-        sds = [sd for _, sd in bins[i] if sd is not None]
+        shares = [share for share, _, _ in bins[i]]
+        sds = [sd for _, sd, _ in bins[i] if sd is not None]
+        kurt = np.array([k for _, _, k in bins[i] if k is not None])
+        tails = f"{kurt.mean():+.3f} ({kurt.std(ddof=1) / np.sqrt(len(kurt)):.3f})" if len(kurt) > 1 else "none"
         spread = f"{min(sds):.3f} / {statistics.median(sds):.3f} / {max(sds):.3f}" if sds else "none"
         print(
             f"  [{edges[i]:g}, {edges[i + 1]:g})".ljust(16)
-            + f"{len(shares):5d}  {min(shares):17.2f}  {sum(share == 1 for share in shares):25d}  {spread}"
+            + f"{len(shares):5d}  {min(shares):17.2f}  {sum(share == 1 for share in shares):25d}  {spread}  {tails}"
         )
     print(
         f"\neach scenario's tetrachoric_se cells with at least {MIN_EXPECTED_CONCORDANT:g} expected concordant pairs "

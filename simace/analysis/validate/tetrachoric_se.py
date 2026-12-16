@@ -30,7 +30,8 @@ A cell is not applicable in a rep with fewer than
 :data:`MIN_EXPECTED_CONCORDANT` expected concordant affected pairs,
 ``n_pairs · K_a · K_b`` from the sample prevalences ``K`` of its two traits
 (the generation's for a by-generation cell, the sample's otherwise). Below
-it the fit often stops at a bound and the Wald SE is unreliable. An
+5 some reps report no SE, and from 5 to 20 the estimate across reps is
+heavier-tailed than a normal, which the verdict's χ² bound assumes. An
 applicable cell with no ``r`` or no ``se`` is information and counts against
 coverage.
 """
@@ -51,7 +52,7 @@ if TYPE_CHECKING:
 SCOPE = "analysis_sample"
 
 #: Fewer expected concordant affected pairs than this leave a cell not applicable.
-MIN_EXPECTED_CONCORDANT = 5.0
+MIN_EXPECTED_CONCORDANT = 20.0
 
 #: Fewer individuals in the analysis sample than this leave the rep's whole test not applicable.
 MIN_SAMPLE = 60_000
@@ -65,7 +66,8 @@ def _entries(sample: Mapping[str, Any]) -> Iterator[tuple[str, Mapping[str, Any]
         k = prevalence[trait]
         for code, entry in sample["tetrachoric"][trait].items():
             yield f"{trait}_{code}", entry, k * k
-        for gen, by_trait in sample["tetrachoric_by_generation"].items():
+        # report.yaml drops an empty table: a sample with one generation has no by-generation section.
+        for gen, by_trait in (sample.get("tetrachoric_by_generation") or {}).items():
             k_gen = (by_generation.get(int(gen.removeprefix("gen"))) or prevalence)[trait]
             for code, entry in by_trait[trait].items():
                 yield f"{gen}_{trait}_{code}", entry, k_gen * k_gen

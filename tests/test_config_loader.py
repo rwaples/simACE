@@ -231,6 +231,7 @@ class TestRoundTrip:
             "case_ascertainment_ratio",
             "dropout_rate",
             "max_degree",
+            "pairwise_se",
             "estimate_inbreeding",
             "skip_ne_coancestry",
             "Ctm_maternal1",

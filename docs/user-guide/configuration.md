@@ -232,6 +232,7 @@ ascertainment:
 
 analysis:
   max_degree: 3
+  pairwise_se: clustered
   estimate_inbreeding: false
   skip_ne_coancestry: true
 ```
@@ -242,6 +243,7 @@ analysis:
 | `ascertainment.case_ascertainment_ratio` | float | `1` | Sampling weight of a case relative to a control in the `N_sample` draw |
 | `ascertainment.dropout_rate` | float | `0` | Fraction of individuals removed at random from the pedigree before the draw |
 | `analysis.max_degree` | int | `3` | Highest relationship degree in the pair-count tables. `3` includes first cousins. `2` stops at half-siblings, grandparents, and avuncular pairs. Correlations always use the seven codes in `RELATIONSHIP_TYPES` |
+| `analysis.pairwise_se` | str | `clustered` | SE of the pairwise tetrachoric sections. `clustered` joins pairs that share a member or their most recent common ancestor, at the cost of two extra passes over the pairs: Analyze took 1.4 to 2.2 times as long in the scenarios measured ([ADR 0037](../adr/0037-clustered-tetrachoric-se-and-its-calibrated-test.md)). `none` skips the passes and reports `se` as null; `r` is the same |
 | `analysis.estimate_inbreeding` | bool | `false` | Compute exact inbreeding coefficients and exact pairwise kinship |
 | `analysis.skip_ne_coancestry` | bool | `true` | Skip the coancestry-rate estimator of effective population size and report `ne_coancestry` as null. The other seven estimators still run |
 
@@ -318,6 +320,7 @@ accepts either form, but it rejects a parameter supplied in both forms.
 | `ascertainment.case_ascertainment_ratio` | `case_ascertainment_ratio` |
 | `ascertainment.dropout_rate` | `dropout_rate` |
 | `analysis.max_degree` | `max_degree` |
+| `analysis.pairwise_se` | `pairwise_se` |
 | `analysis.estimate_inbreeding` | `estimate_inbreeding` |
 | `analysis.skip_ne_coancestry` | `skip_ne_coancestry` |
 

@@ -51,6 +51,7 @@ bench100K:
   replicates: 1
   analysis:
     skip_ne_coancestry: true
+    pairwise_se: none
 
 bench500K:
   seed: 60002
@@ -61,6 +62,7 @@ bench500K:
   replicates: 1
   analysis:
     skip_ne_coancestry: true
+    pairwise_se: none
 
 bench1M:
   seed: 60003
@@ -71,6 +73,7 @@ bench1M:
   replicates: 1
   analysis:
     skip_ne_coancestry: true
+    pairwise_se: none
 
 bench2M:
   seed: 60004
@@ -81,6 +84,7 @@ bench2M:
   replicates: 1
   analysis:
     skip_ne_coancestry: true
+    pairwise_se: none
 
 bench5M:
   seed: 60005
@@ -91,6 +95,7 @@ bench5M:
   replicates: 1
   analysis:
     skip_ne_coancestry: true
+    pairwise_se: none
 
 bench10M:
   seed: 60006
@@ -101,6 +106,7 @@ bench10M:
   replicates: 1
   analysis:
     skip_ne_coancestry: true
+    pairwise_se: none
 
 bench20M:
   seed: 60007
@@ -111,6 +117,7 @@ bench20M:
   replicates: 1
   analysis:
     skip_ne_coancestry: true
+    pairwise_se: none
 
 # ── One-knob assortative-mating variant ─────────────────────────────────────
 # bench1M with the panel 7 mating parameters and nothing else changed, to price
@@ -144,3 +151,4 @@ bench1M_am:
     assort_matrix: [[0.25, 0.21], [0.21, 0.40]]
   analysis:
     skip_ne_coancestry: true
+    pairwise_se: none

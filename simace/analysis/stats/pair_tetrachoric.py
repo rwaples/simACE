@@ -19,11 +19,14 @@ ancestor (pg-phenotype ADR 0013), so a sibship of three or a person with
 several relatives does not count as independent pairs. It needs two passes
 over the pairs, one with generations as strata and one with sexes. ``se`` is
 ``None`` where pg-phenotype withholds it (a boundary fit), where its cell
-does not hold the entry's pairs, and everywhere when the first pass does
-not fit pg-phenotype's memory budget (:data:`SE_MEMORY_BUDGET_BYTES`), which
-is logged; the second pass is then not tried.
-``cross_trait_tetrachoric.pairwise_se`` says which happened for all four
-sections: ``"clustered"``, or ``"none"`` after a refused pass.
+does not hold the entry's pairs, and everywhere when either pass does not
+fit pg-phenotype's memory budget (:data:`SE_MEMORY_BUDGET_BYTES`), which is
+logged; after a refused first pass the second is not tried.
+With ``pairwise_se="none"`` (``analysis.pairwise_se`` in a scenario) the
+passes are skipped and every ``se`` is ``None``; ``r`` is the same.
+``cross_trait_tetrachoric.pairwise_se`` says which SE all four sections
+hold: ``"clustered"``, or ``"none"`` when it was not asked for or the pass
+was refused.
 
 Strata: a generation's entry holds the pairs whose first member (the
 offspring of a parent-offspring pair) is in it; a sex's entry holds the pairs
@@ -40,10 +43,10 @@ count one row per person and keep the every-row SE of
 
 from __future__ import annotations
 
-__all__ = ["SE_MEMORY_BUDGET_BYTES", "compute_pair_tetrachoric"]
+__all__ = ["PAIRWISE_SE_CHOICES", "SE_MEMORY_BUDGET_BYTES", "PairwiseSe", "compute_pair_tetrachoric"]
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal, get_args
 
 import numpy as np
 from pedigree_graph import RELATIONSHIPS
@@ -67,6 +70,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: What ``analysis.pairwise_se`` may ask for: the clustered SE, or no SE and no pass.
+type PairwiseSe = Literal["clustered", "none"]
+PAIRWISE_SE_CHOICES: tuple[str, ...] = get_args(PairwiseSe.__value__)
+
 #: The bound on each SE pass's per-cluster sums: pg-phenotype's default, 1 GiB.
 SE_MEMORY_BUDGET_BYTES = DEFAULT_MEMORY_BUDGET_BYTES
 
@@ -86,7 +93,12 @@ def _sample_rows(df: _Frame, df_ped: _Frame) -> np.ndarray:
 class _SePasses:
     """The two clustered-SE passes over the sample's pairs; ``None`` for a pass that did not fit the budget or was not tried."""
 
-    def __init__(self, df: _Frame, df_ped: _Frame) -> None:
+    pooled: RelativePairCorrelation | None = None
+    by_sex: RelativePairCorrelation | None = None
+
+    def __init__(self, df: _Frame, df_ped: _Frame, pairwise_se: PairwiseSe) -> None:
+        if pairwise_se == "none":
+            return
         rows = _sample_rows(df, df_ped)
 
         def on_pedigree(column: str) -> np.ndarray:
@@ -114,9 +126,12 @@ class _SePasses:
                 logger.warning("No clustered tetrachoric SE (%s strata): %s", stratum or "no", exc)
                 return None
 
-        self.pooled = one_pass("generation" if "generation" in df.columns else None)
-        # A sample too large for one pass is too large for the other; do not pay for a second refusal.
-        self.by_sex = None if self.pooled is None else one_pass("sex")
+        pooled = one_pass("generation" if "generation" in df.columns else None)
+        # A refused pass leaves no SE in any section, so the report's pairwise_se speaks for all four:
+        # the second pass is not tried after a refusal, and its own refusal drops the first one's SEs.
+        by_sex = None if pooled is None else one_pass("sex")
+        if by_sex is not None:
+            self.pooled, self.by_sex = pooled, by_sex
 
     @staticmethod
     def cell(found: RelativePairCorrelation | None, code: str, first_trait: int, second_trait: int) -> Cell | None:
@@ -172,7 +187,9 @@ class _Tables:
         return entry
 
 
-def compute_pair_tetrachoric(df: _Frame, df_ped: _Frame, *, moments: RelationshipMoments) -> dict[str, Any]:
+def compute_pair_tetrachoric(
+    df: _Frame, df_ped: _Frame, *, moments: RelationshipMoments, pairwise_se: PairwiseSe = "clustered"
+) -> dict[str, Any]:
     """The four tetrachoric sections of the analysis sample, pairwise entries with the clustered SE.
 
     Args:
@@ -182,6 +199,7 @@ def compute_pair_tetrachoric(df: _Frame, df_ped: _Frame, *, moments: Relationshi
             ``id``, ``mother`` and ``father``, and ``twin`` and ``sex`` when
             it has MZ twins or sexes.
         moments: Relationship moments of the sample.
+        pairwise_se: ``"clustered"``, or ``"none"`` to skip the SE passes.
 
     Returns:
         ``tetrachoric`` and ``cross_trait_tetrachoric.cross_person`` entries
@@ -192,7 +210,9 @@ def compute_pair_tetrachoric(df: _Frame, df_ped: _Frame, *, moments: Relationshi
         ``cross_trait_tetrachoric.pairwise_se`` is ``"clustered"`` or
         ``"none"``.
     """
-    se = _SePasses(df, df_ped)
+    if pairwise_se not in PAIRWISE_SE_CHOICES:
+        raise ValueError(f"pairwise_se must be one of {PAIRWISE_SE_CHOICES}, got {pairwise_se!r}")
+    se = _SePasses(df, df_ped, pairwise_se)
     codes = list(RELATIONSHIP_TYPES)
     sample = _Tables(moments)
     generations = report_generations(df) if "generation" in df.columns else []

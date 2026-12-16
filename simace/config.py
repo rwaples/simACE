@@ -95,6 +95,7 @@ _HIERARCHICAL_TO_FLAT: dict[tuple[str, ...], str] = {
     ("ascertainment", "dropout_rate"): "dropout_rate",
     # analysis section
     ("analysis", "max_degree"): "max_degree",
+    ("analysis", "pairwise_se"): "pairwise_se",
     ("analysis", "estimate_inbreeding"): "estimate_inbreeding",
     ("analysis", "skip_ne_coancestry"): "skip_ne_coancestry",
 }

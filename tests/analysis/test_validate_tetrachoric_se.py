@@ -105,7 +105,8 @@ def test_a_sparse_cell_is_not_applicable_whatever_it_reports(tmp_path) -> None:
     assert (cells["trait1_MZ"]["observed"], cells["trait1_MZ"]["se"]) == (0.6, 0.2)
     assert cells["trait1_MZ"]["expected_concordant"] < MIN_EXPECTED_CONCORDANT
     assert "expected concordant" in cells["trait1_MZ"]["reason"]
-    # 4000 FS pairs at the last generation's prevalence 0.02 expect 1.6.
+    # 4000 FS pairs at the last generation's prevalence 0.02 expect 1.6, and under 20 is not applicable either.
+    assert MIN_EXPECTED_CONCORDANT == 20
     assert cells["gen5_trait1_FS"]["status"] == "not_applicable"
     assert cells["gen4_trait1_FS"]["status"] == "scored"
 
@@ -141,6 +142,17 @@ def test_a_report_without_the_clustered_se_leaves_the_test_not_applicable(tmp_pa
     section = run_tetrachoric_se(_report(tmp_path, pairwise_se=pairwise_se))
     assert section["not_applicable"] == reason
     assert {cell["status"] for cell in section["cells"].values()} == {"not_applicable"}
+
+
+def test_a_report_without_a_generation_section_still_validates(tmp_path) -> None:
+    """A sample with one generation has no by-generation table, and report.yaml drops an empty one."""
+    inputs = _report(tmp_path)
+    report = yaml.safe_load(inputs.report_path.read_text())
+    del report["observed"]["analysis_sample"]["tetrachoric_by_generation"]
+    inputs.report_path.write_text(yaml.safe_dump(report))
+    cells = run_tetrachoric_se(inputs)["cells"]
+    assert cells["trait1_FS"]["status"] == "scored"
+    assert not [name for name in cells if name.startswith("gen")]
 
 
 def test_registry_entry() -> None:
@@ -243,11 +255,11 @@ def test_reps_without_an_se_count_against_coverage() -> None:
 
 
 def test_a_cell_applicable_in_too_few_reps_is_left_out() -> None:
-    # Applicable in 19 of 100 reps: below the 20 the rule asks of a cell, so the scenario has nothing to decide.
+    # Applicable in 19 of 100 reps: below the 20 the rule asks of a cell. With no other cell the test
+    # leaves the scenario's family, as it would stay undecided however many reps were added.
     decided = _decide(_sections(100, sd=0.02, se=0.02, seed=4, applicable=19))
-    assert decided["verdict"] == "insufficient"
     assert decided["n_tests"] == 0
-    assert "cells" not in decided["tests"]["tetrachoric_se"]
+    assert "tests" not in decided
 
 
 def test_a_scenario_of_small_samples_leaves_the_verdict_family() -> None:

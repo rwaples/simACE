@@ -310,7 +310,8 @@ class SeCalibration:
     Pooled over scenarios: the spread test of every cell, each scenario's
     reps about their own mean and over their own SEs. The record sits under
     ``sd_z``, as :class:`ZCalibration`'s SD test does. A scenario whose reps
-    all mark the test ``not_applicable`` leaves the family.
+    all mark the test ``not_applicable``, or in which no cell applies in
+    enough reps, leaves the family.
     """
 
     min_cell_reps: int
@@ -324,15 +325,13 @@ class SeCalibration:
     def scenario(self, sections: Sequence[Section]) -> Iterator[Entry]:
         """The statistics over one scenario's reps.
 
-        None when every rep marks the test ``not_applicable``; insufficient
-        when no cell applies in enough reps otherwise.
+        None when every rep marks the test ``not_applicable``, and when no
+        cell applies in enough reps: such a scenario has nothing for this
+        test to decide, however many reps it gets.
         """
         if all("not_applicable" in s for s in sections):
             return
-        tested = list(self._tested(sections))
-        if not tested:
-            yield Entry((), Insufficient(f"no cell applies in {self.min_cell_reps} rep(s)"))
-        for cell, applicable, estimate, se in tested:
+        for cell, applicable, estimate, se in self._tested(sections):
             yield Entry(("cells", cell, "coverage"), Coverage(len(estimate), applicable, self.min_coverage))
             yield Entry(("cells", cell, "sd_z"), SpreadOverSe(((estimate, se),)))
 
