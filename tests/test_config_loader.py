@@ -604,3 +604,35 @@ def test_an_old_default_yaml_with_gene_drop_keys_is_refused(tmp_path):
     (tmp_path / "_default.yaml").write_text(yaml.safe_dump(raw))
     with pytest.raises(ValueError, match="simACE-validate's tskit_pipeline"):
         resolve_defaults(tmp_path)
+
+
+def _config_dir(tmp_path: Path, scenario: dict, *, drop_default: str | None = None) -> Path:
+    raw = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "_default.yaml").read_text())
+    if drop_default is not None:
+        del raw["defaults"]["analysis"][drop_default]
+    (tmp_path / "_default.yaml").write_text(yaml.safe_dump(raw))
+    (tmp_path / "x.yaml").write_text(yaml.safe_dump({"sc": scenario}))
+    return tmp_path
+
+
+def test_pairwise_se_choices_match_the_analyze_stage():
+    from simace.analysis.stats.pair_tetrachoric import PAIRWISE_SE_CHOICES as stage_choices
+    from simace.config import PAIRWISE_SE_CHOICES
+
+    assert stage_choices == PAIRWISE_SE_CHOICES
+
+
+@pytest.mark.parametrize(
+    ("value", "match"),
+    [(False, "YAML reads a bare off or no as false"), ("clusterd", "must be one of .*got 'clusterd'"), ("None", "got")],
+)
+def test_a_bad_pairwise_se_is_refused_at_config_load(tmp_path, value, match):
+    with pytest.raises(ValueError, match=match):
+        resolve_scenarios(_config_dir(tmp_path, {"analysis": {"pairwise_se": value}}))
+
+
+def test_a_default_yaml_from_before_pairwise_se_reads_as_clustered(tmp_path):
+    from simace.config import load_scenarios
+
+    scenarios = load_scenarios(_config_dir(tmp_path, {"N": 1000}, drop_default="pairwise_se"))
+    assert scenarios["sc"].flat["pairwise_se"] == "clustered"

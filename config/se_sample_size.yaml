@@ -1,0 +1,98 @@
+# Tetrachoric SE against sample size (simACE #60; ADR 0037).
+#
+# config/se_calibration.yaml holds the clustered SE's acceptance at one size:
+# N 20,000 a generation, an analysis sample of 60,000 (G_pheno 3). This folder
+# repeats two of its scenarios, se_cal_lam3_K10 and se_cal_lam05_K10, down and
+# up the size axis: N 2,500 to 100,000, samples of 7,500 to 300,000.
+#
+# `tetrachoric_se` applies from 60,000 individuals (MIN_SAMPLE), so
+# `simace validate se_sample_size` scores it on the N 50,000 and 100,000
+# scenarios only. Below the floor the sandwich SE reads low in some cells;
+# scripts/tetrachoric_se_study.py se_sample_size prints SD(r) over the SE for
+# every scenario, which is how that shortfall is tracked.
+#
+# Base seeds are 100 apart, one block of `replicates` each.
+
+se_n2500_lam3:
+  seed: 560000
+  replicates: 100
+  N: 2500
+  pedigree: &pedigree_lam3
+    mating_lambda: 3.0
+    trait1: {A: 0.5, C: 0.0, E: 0.5}
+    trait2: {A: 0.4, C: 0.2, E: 0.4}
+  phenotype: &pheno_K10
+    trait1:
+      model: adult
+      params: {method: ltm, cip_x0: 50, cip_k: 0.2, prevalence: 0.10}
+      beta: 1.0
+    trait2:
+      model: adult
+      params: {method: ltm, cip_x0: 50, cip_k: 0.2, prevalence: 0.10}
+      beta: 1.0
+
+se_n5000_lam3:
+  seed: 560100
+  replicates: 100
+  N: 5000
+  pedigree: *pedigree_lam3
+  phenotype: *pheno_K10
+
+se_n10000_lam3:
+  seed: 560200
+  replicates: 100
+  N: 10000
+  pedigree: *pedigree_lam3
+  phenotype: *pheno_K10
+
+se_n50000_lam3:
+  seed: 560300
+  replicates: 100
+  N: 50000
+  pedigree: *pedigree_lam3
+  phenotype: *pheno_K10
+
+se_n100000_lam3:
+  seed: 560400
+  replicates: 100
+  N: 100000
+  pedigree: *pedigree_lam3
+  phenotype: *pheno_K10
+
+se_n2500_lam05:
+  seed: 560500
+  replicates: 100
+  N: 2500
+  pedigree: &pedigree_lam05
+    mating_lambda: 0.5
+    trait1: {A: 0.5, C: 0.0, E: 0.5}
+    trait2: {A: 0.4, C: 0.2, E: 0.4}
+  phenotype: *pheno_K10
+
+se_n5000_lam05:
+  seed: 560600
+  replicates: 100
+  N: 5000
+  pedigree: *pedigree_lam05
+  phenotype: *pheno_K10
+
+se_n10000_lam05:
+  seed: 560700
+  replicates: 100
+  N: 10000
+  pedigree: *pedigree_lam05
+  phenotype: *pheno_K10
+
+se_n50000_lam05:
+  seed: 560800
+  replicates: 100
+  N: 50000
+  pedigree: *pedigree_lam05
+  phenotype: *pheno_K10
+
+se_n100000_lam05:
+  seed: 560900
+  replicates: 100
+  N: 100000
+  pedigree: *pedigree_lam05
+  phenotype: *pheno_K10

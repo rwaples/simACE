@@ -458,6 +458,10 @@ LEGACY_VALUES: dict[str, Any] = {
     **dict.fromkeys(C_TRANSMISSION_KEYS, 0.0),
     "inbreeding_mode": "off",
     "inbreeding_depth": DEFAULT_DEPTH,
+    # A rep from before the key holds the every-pair SE, not the clustered one.
+    # Its report.yaml has no `pairwise_se` marker, so `tetrachoric_se` leaves it
+    # out and says to recompute it (ADR 0037); nothing else read that SE.
+    "pairwise_se": "clustered",
 }
 
 

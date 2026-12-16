@@ -309,9 +309,10 @@ class SeCalibration:
     sample quantity near its threshold, so it can apply in a handful of reps.
     Pooled over scenarios: the spread test of every cell, each scenario's
     reps about their own mean and over their own SEs. The record sits under
-    ``sd_z``, as :class:`ZCalibration`'s SD test does. A scenario whose reps
-    all mark the test ``not_applicable``, or in which no cell applies in
-    enough reps, leaves the family.
+    ``sd_z``, as :class:`ZCalibration`'s SD test does. A scenario in which
+    no cell applies in any rep leaves the family: more reps would give the
+    test nothing to decide. One in which some cell applies, but none in
+    enough reps, is insufficient.
     """
 
     min_cell_reps: int
@@ -325,15 +326,20 @@ class SeCalibration:
     def scenario(self, sections: Sequence[Section]) -> Iterator[Entry]:
         """The statistics over one scenario's reps.
 
-        None when every rep marks the test ``not_applicable``, and when no
-        cell applies in enough reps: such a scenario has nothing for this
-        test to decide, however many reps it gets.
+        None when no cell applies in any rep: such a scenario has nothing for
+        this test to decide, however many reps it gets. Insufficient when
+        some cell applies but none in ``min_cell_reps`` reps, which more reps
+        can change.
         """
-        if all("not_applicable" in s for s in sections):
-            return
-        for cell, applicable, estimate, se in self._tested(sections):
+        tested = list(self._tested(sections))
+        for cell, applicable, estimate, se in tested:
             yield Entry(("cells", cell, "coverage"), Coverage(len(estimate), applicable, self.min_coverage))
             yield Entry(("cells", cell, "sd_z"), SpreadOverSe(((estimate, se),)))
+        if tested:
+            return
+        most = max((applicable_reps(sections, cell) for cell in _cell_names(sections)), default=0)
+        if most:
+            yield Entry((), Insufficient(f"no cell applies in {self.min_cell_reps} rep(s); the most is {most}"))
 
     def pooled(self, by_scenario: Sequence[Sequence[Section]]) -> Iterator[Entry]:
         """The statistics over every scenario's reps, pooled per cell about each scenario's mean."""

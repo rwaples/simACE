@@ -119,6 +119,15 @@ _SIM_FLAT_GLOBALS: frozenset[str] = frozenset(
     }
 )
 
+#: ``analysis.pairwise_se`` values: the ``PairwiseSe`` of
+#: :mod:`simace.analysis.stats.pair_tetrachoric`, which this module does not
+#: import (it loads pg-phenotype). A test holds the two equal.
+PAIRWISE_SE_CHOICES: tuple[str, ...] = ("clustered", "none")
+
+#: Defaults of the config keys a ``_default.yaml`` written before them lacks
+#: (a harness or user config directory keeps its own copy).
+_CONFIG_LEGACY_DEFAULTS: dict[str, Any] = {"pairwise_se": "clustered"}
+
 #: Flat keys whose ``null`` means something (no matrix, no per-generation
 #: windows, ``G_sim = G_ped``, no blend). Any other null is a config error.
 NULLABLE_KEYS: frozenset[str] = frozenset({"assort_matrix", "gen_censoring", "G_sim", "blended_diagnosis"})
@@ -261,6 +270,14 @@ def _coerce_sim_types(flat: dict) -> dict:
             f"pedigree.inbreeding.mode is the boolean {flat['inbreeding_mode']!r}: YAML reads a bare off as false. "
             'Quote it: mode: "off" (ADR 0033)'
         )
+    pairwise_se = flat.get("pairwise_se")
+    if isinstance(pairwise_se, bool):
+        raise ValueError(
+            f"analysis.pairwise_se is the boolean {pairwise_se!r}: YAML reads a bare off or no as false. "
+            "Write pairwise_se: none (ADR 0037)"
+        )
+    if pairwise_se is not None and pairwise_se not in PAIRWISE_SE_CHOICES:
+        raise ValueError(f"analysis.pairwise_se must be one of {list(PAIRWISE_SE_CHOICES)}, got {pairwise_se!r}")
     depth = flat.get("inbreeding_depth")
     if depth is not None and (isinstance(depth, bool) or not isinstance(depth, int)):
         raise ValueError(f"pedigree.inbreeding.depth must be an integer, got {depth!r} (ADR 0033)")
@@ -337,7 +354,7 @@ class Scenario:
         Raises:
             ValueError: naming the scenario and the first check it fails.
         """
-        flat = MappingProxyType({**LEGACY_DEFAULTS, **defaults, **explicit})
+        flat = MappingProxyType({**LEGACY_DEFAULTS, **_CONFIG_LEGACY_DEFAULTS, **defaults, **explicit})
         try:
             span, vc, assortment, ctm = _pedigree_records(flat, explicit)
             _check_phenotype(flat)

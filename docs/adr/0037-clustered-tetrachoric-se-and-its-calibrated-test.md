@@ -114,7 +114,8 @@ an SE and no expected value.
    scenario: coverage and that test for every cell that applies in at least
    20 reps; a cell that applies in fewer is left out, since a cell near the
    threshold of decision 8 can apply in a handful of reps. A scenario in
-   which no cell does leaves the verdict family. Pooled over a
+   which no cell applies in any rep leaves the verdict family; one in which
+   some cell applies, but none in 20 reps, is insufficient. Pooled over a
    folder's scenarios: T and its degrees of freedom summed, each scenario
    with its own mean and its own SEs. There is no mean-z test and no
    reps-over-bound count: the cells have no expected value. Minimum 20 reps.
@@ -180,6 +181,32 @@ N = 1,000 to 10,000, and `inh_am_both`'s and `inh_ctm`'s at N = 2,500 to
 | 60,000 | 10 | 6 to 76 | 0.993 to 1.022 |
 
 `se_cal_lam3_K02` has no such cell and is not in the last row.
+
+`config/se_sample_size.yaml`, added after the acceptance, repeats
+`se_cal_lam3_K10` and `se_cal_lam05_K10` at N = 2,500 to 100,000, 100 reps
+each. The same median, for the mating_lambda 3.0 and 0.5 scenario:
+
+| individuals in the sample | cells per scenario | scenario medians |
+|---|---|---|
+| 7,500 | 27, 25 | 1.006, 0.986 |
+| 15,000 | 42, 38 | 1.025, 1.046 |
+| 30,000 | 54, 52 | 0.980, 1.007 |
+| 150,000 | 68, 66 | 1.014, 1.009 |
+| 300,000 | 70, 70 | 0.993, 0.976 |
+
+`tetrachoric_se` scores the last two rows: all four scenario verdicts pass,
+with scenario cells from 0.805 to 1.199, and the 70 cells pooled over the
+four run 0.897 to 1.079 (median 1.007). The folder verdict passes, 616 tests
+at α = 8.12e-05 each over 1,000 reps.
+
+**Replication of two scenario failures.** On the acceptance build two
+`se_calibration` scenario verdicts failed on one cell each:
+`se_cal_lam3_K10` `female_trait2_1C` (0.751 against a lower bound of 0.764)
+and `se_cal_lam05_K10_hiA` `female_trait1_PHS` (1.2504 against 1.2500). Both
+scenarios were rerun on new seed blocks, 300 reps each, in a scratch folder.
+The two cells read 0.967 and 1.044, inside the single-test 5% interval of
+0.920 to 1.080, and both scenario verdicts pass (85 tests at α = 5.88e-04
+each). The failures were chance.
 
 An earlier build of the test, with the cell threshold at 5 and no minimum
 sample, failed `inheritance_calibration` on 2 pooled 1C cells of its 678

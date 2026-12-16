@@ -255,9 +255,16 @@ def test_reps_without_an_se_count_against_coverage() -> None:
 
 
 def test_a_cell_applicable_in_too_few_reps_is_left_out() -> None:
-    # Applicable in 19 of 100 reps: below the 20 the rule asks of a cell. With no other cell the test
-    # leaves the scenario's family, as it would stay undecided however many reps were added.
+    # Applicable in 19 of 100 reps: below the 20 the rule asks of a cell. With no other cell the
+    # scenario is insufficient, not passed: the cell would apply in enough of 200 reps.
     decided = _decide(_sections(100, sd=0.02, se=0.02, seed=4, applicable=19))
+    assert decided["n_tests"] == 0
+    assert decided["verdict"] == "insufficient"
+    assert decided["tests"]["tetrachoric_se"] == {"insufficient": "no cell applies in 20 rep(s); the most is 19"}
+
+
+def test_a_scenario_in_which_no_cell_ever_applies_leaves_the_verdict_family() -> None:
+    decided = _decide(_sections(100, sd=0.02, se=0.02, seed=4, applicable=0))
     assert decided["n_tests"] == 0
     assert "tests" not in decided
 

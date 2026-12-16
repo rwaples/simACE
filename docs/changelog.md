@@ -65,6 +65,12 @@ releases shipped after 2026.05.3.
 
 ### Added
 
+- **`config/se_sample_size.yaml`**
+  ([#60](https://github.com/rwaples/simACE/issues/60), ADR 0037). Two
+  `se_calibration` scenarios repeated at N 2,500 to 100,000, which is 7,500
+  to 300,000 individuals in the analysis sample. `tetrachoric_se` scores the
+  two largest sizes, and `scripts/tetrachoric_se_study.py se_sample_size`
+  prints the ratio at every size.
 - **`tetrachoric_se`, a calibrated test of the clustered SE**
   ([#60](https://github.com/rwaples/simACE/issues/60), ADR 0037).
   `simace validate` copies each pairwise tetrachoric `r` and `se` from
@@ -74,8 +80,10 @@ releases shipped after 2026.05.3.
   affected pairs. `se_calibration` and `onset_tau` pass their folder
   verdicts with it. Every scenario's `validation.yaml` gains a
   `checks.tetrachoric_se` section, so `simace validate` revalidates existing
-  replicates. A replicate computed before this change has no clustered SE,
-  and the test leaves it out with the reason; recompute it with `--force`.
+  replicates. A replicate computed before this change stays complete and
+  keeps its every-pair SE: the test leaves it out with the reason, and
+  `simace run --force` recomputes it. A `_default.yaml` without the key
+  reads as `clustered`.
 
 ### Removed
 
