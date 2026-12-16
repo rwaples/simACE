@@ -23,8 +23,8 @@ releases shipped after 2026.05.3.
   most recent common ancestor. It replaces the SE that counted every pair
   as independent, which was a lower bound. On the 600 `se_calibration`
   replicates the SD of `r` across replicates over the root-mean-square SE is
-  0.85 to 1.24 per scenario and category in the pooled sections (median
-  1.02); with the old SE it is 0.92 to 1.65 (median 1.19).
+  0.86 to 1.24 per scenario and category in the pooled sections (median
+  1.01); with the old SE it is 1.00 to 1.65 (median 1.24).
   - `r` changes for the symmetric categories (MZ, FS, MHS, PHS, 1C): each
     pair now enters in both orders, so the fit has one threshold, and the
     cross-trait fit reads trait 1 of each member against trait 2 of the
@@ -33,9 +33,14 @@ releases shipped after 2026.05.3.
     pg-phenotype's 1 GiB memory budget, as at `bench5M`; `r` is still
     reported. The new key `cross_trait_tetrachoric.pairwise_se` is
     `clustered` or `none`.
+  - A new scenario key, `analysis.pairwise_se`, is `clustered` by default.
+    `none` skips the SE's passes: `se` is null, `r` is the same, and
+    Analyze costs what it did. The `bench_scale` scenarios set `none`.
+    Because every scenario gains the key, `simace run` refuses existing
+    replicates as changed until `--force`.
   - In samples under 60,000 individuals the SE reads low in some cells; at
-    3,000 the scenario medians of that ratio are 1.04 to 1.09.
-  - Analyze takes longer: 1.00 to 1.41 s at 60,000 individuals, 2.27 to
+    3,000 the scenario medians of that ratio reach 1.16.
+  - With `clustered`, Analyze takes longer: 1.00 to 1.41 s at 60,000 individuals, 2.27 to
     5.08 s at `bench500K` and 22.1 to 31.6 s at `bench5M`, on one thread.
   - `cross_trait_tetrachoric.same_person` and `same_person_by_generation`
     keep their SE.
@@ -65,7 +70,7 @@ releases shipped after 2026.05.3.
   `simace validate` copies each pairwise tetrachoric `r` and `se` from
   `report.yaml` and tests, across replicates, the variance of `r` against
   the mean squared SE with a χ² bound. It applies from 60,000 individuals in
-  the analysis sample and to cells with at least 5 expected concordant
+  the analysis sample and to cells with at least 20 expected concordant
   affected pairs. `se_calibration` and `onset_tau` pass their folder
   verdicts with it. Every scenario's `validation.yaml` gains a
   `checks.tetrachoric_se` section, so `simace validate` revalidates existing

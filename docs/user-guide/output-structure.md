@@ -232,7 +232,7 @@ cannot be scored (it counts against the verdict's coverage); or
 replicate, such as a residual with zero variance (it is left out of
 coverage). Every `tetrachoric_se` cell is `not_applicable` when the report's
 `cross_trait_tetrachoric.pairwise_se` is not `clustered` or the analysis
-sample has fewer than 60,000 individuals, and one cell with fewer than 5
+sample has fewer than 60,000 individuals, and one cell with fewer than 20
 expected concordant affected pairs, and its scored cells have no
 `expected` or `z`: the test is of the SE. A whole check is `not_applicable`, with no cells, when the
 scenario gives it none: onset τ with no frailty trait, `mendelian_residual`
